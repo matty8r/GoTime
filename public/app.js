@@ -125,11 +125,32 @@ function showScreen(which) {
 function lobbyErr(t) { const e = $('#lobbyErr'); e.textContent = t || ''; e.hidden = !t; }
 
 let pickedSize = Number(store.get('gt.size', '19'));
-function paintSize() { document.querySelectorAll('#sizeSeg button').forEach((b) => b.classList.toggle('on', Number(b.dataset.size) === pickedSize)); }
-paintSize();
+let mode = store.get('gt.mode', 'friend') === 'computer' ? 'computer' : 'friend';
+const botPick = { level: store.get('gt.bl', 'basic'), color: Number(store.get('gt.bc', '1')) };
+const effSize = () => (mode === 'computer' && pickedSize === 19 ? 13 : pickedSize); // computers play 9×9 and 13×13
+function paintNew() {
+  document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
+  document.querySelectorAll('#sizeSeg button').forEach((b) => {
+    b.hidden = mode === 'computer' && b.dataset.size === '19';
+    b.classList.toggle('on', Number(b.dataset.size) === effSize());
+  });
+  document.querySelectorAll('#botLevel button').forEach((b) => b.classList.toggle('on', b.dataset.level === botPick.level));
+  document.querySelectorAll('#botColor button').forEach((b) => b.classList.toggle('on', Number(b.dataset.color) === botPick.color));
+  $('#botOpts').hidden = mode !== 'computer';
+  $('#sizeSeg').classList.toggle('two', mode === 'computer');
+  $('#createBtn').textContent = mode === 'computer' ? 'Start playing' : 'Create game & invite';
+}
+paintNew();
+$('#modeSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.mode; store.set('gt.mode', mode); paintNew(); haptic(); });
 $('#sizeSeg').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  pickedSize = Number(b.dataset.size); store.set('gt.size', pickedSize); paintSize(); haptic();
+  pickedSize = Number(b.dataset.size); store.set('gt.size', pickedSize); paintNew(); haptic();
+});
+$('#botOpts').addEventListener('click', (e) => {
+  const b = e.target.closest('.seg button'); if (!b) return;
+  if (b.dataset.level) { botPick.level = b.dataset.level; store.set('gt.bl', botPick.level); }
+  if (b.dataset.color) { botPick.color = Number(b.dataset.color); store.set('gt.bc', botPick.color); }
+  paintNew(); haptic();
 });
 const nameEl = $('#name'), codeEl = $('#code');
 nameEl.value = myName;
@@ -142,31 +163,7 @@ $('#createBtn').addEventListener('click', async () => {
   if (!needName()) return;
   const btn = $('#createBtn'); btn.disabled = true;
   try {
-    const r = await fetch('api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ size: pickedSize }) });
-    if (!r.ok) throw new Error('bad status');
-    enterRoom((await r.json()).room);
-  } catch { lobbyErr('Couldn’t reach the game server. Check your connection and try again.'); }
-  finally { btn.disabled = false; }
-});
-const botPick = { level: store.get('gt.bl', 'basic'), size: Number(store.get('gt.bs', '9')), color: Number(store.get('gt.bc', '1')) };
-function paintBot() {
-  document.querySelectorAll('#botLevel button').forEach((b) => b.classList.toggle('on', b.dataset.level === botPick.level));
-  document.querySelectorAll('#botSize button').forEach((b) => b.classList.toggle('on', Number(b.dataset.size) === botPick.size));
-  document.querySelectorAll('#botColor button').forEach((b) => b.classList.toggle('on', Number(b.dataset.color) === botPick.color));
-}
-paintBot();
-$('#botCard').addEventListener('click', (e) => {
-  const b = e.target.closest('.seg button'); if (!b) return;
-  if (b.dataset.level) { botPick.level = b.dataset.level; store.set('gt.bl', botPick.level); }
-  if (b.dataset.size) { botPick.size = Number(b.dataset.size); store.set('gt.bs', botPick.size); }
-  if (b.dataset.color) { botPick.color = Number(b.dataset.color); store.set('gt.bc', botPick.color); }
-  paintBot(); haptic();
-});
-$('#botBtn').addEventListener('click', async () => {
-  if (!needName()) return;
-  const btn = $('#botBtn'); btn.disabled = true;
-  try {
-    const r = await fetch('api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ size: botPick.size, vs: { level: botPick.level, color: botPick.color } }) });
+    const r = await fetch('api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mode === 'computer' ? { size: effSize(), vs: { level: botPick.level, color: botPick.color } } : { size: pickedSize }) });
     if (!r.ok) throw new Error('bad status');
     enterRoom((await r.json()).room);
   } catch { lobbyErr('Couldn’t reach the game server. Check your connection and try again.'); }

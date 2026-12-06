@@ -37,11 +37,30 @@
         <input id="name" type="text" maxlength="16" placeholder="Name" autocomplete="nickname" autocapitalize="words" enterkeyhint="done">
       </label>
 
+      <div class="card-title">New game</div>
+      <div class="seg" id="modeSeg" role="radiogroup" aria-label="Opponent type">
+        <button data-mode="friend" type="button" class="on">A friend<small>send a link</small></button>
+        <button data-mode="computer" type="button">The computer<small>play now</small></button>
+      </div>
+
       <div class="seg-label">Board</div>
       <div class="seg" id="sizeSeg" role="radiogroup" aria-label="Board size">
         <button data-size="9" type="button">9×9<small>quick</small></button>
         <button data-size="13" type="button">13×13<small>medium</small></button>
         <button data-size="19" type="button" class="on">19×19<small>classic</small></button>
+      </div>
+
+      <div id="botOpts" hidden>
+        <div class="seg-label">Opponent</div>
+        <div class="seg" id="botLevel" role="radiogroup" aria-label="Computer opponent">
+          <button data-level="basic" type="button" class="on">Pebble<small>friendly</small></button>
+          <button data-level="medium" type="button">Slate<small>thinks ahead</small></button>
+        </div>
+        <div class="seg-label">You play</div>
+        <div class="seg" id="botColor" role="radiogroup" aria-label="Your colour">
+          <button data-color="1" type="button" class="on">Black<small>moves first</small></button>
+          <button data-color="2" type="button">White<small>gets komi</small></button>
+        </div>
       </div>
 
       <button id="createBtn" class="btn primary big" type="button">New game</button>
@@ -53,22 +72,6 @@
         <button id="joinBtn" class="btn" type="button">Join</button>
       </div>
       <p id="lobbyErr" class="err" hidden></p>
-    </div>
-    <div class="card" id="botCard">
-      <div class="games-head"><b>Play the computer</b></div>
-      <div class="seg" id="botLevel" role="radiogroup" aria-label="Opponent">
-        <button data-level="basic" type="button" class="on">Pebble<small>friendly</small></button>
-        <button data-level="medium" type="button">Slate<small>thinks ahead</small></button>
-      </div>
-      <div class="seg" id="botSize" role="radiogroup" aria-label="Board size">
-        <button data-size="9" type="button" class="on">9×9</button>
-        <button data-size="13" type="button">13×13</button>
-      </div>
-      <div class="seg" id="botColor" role="radiogroup" aria-label="Your colour">
-        <button data-color="1" type="button" class="on">You: Black</button>
-        <button data-color="2" type="button">You: White</button>
-      </div>
-      <button id="botBtn" class="btn big" type="button">Start</button>
     </div>
     <div class="lobby-links">
       <button id="notifBtn" class="linkbtn" type="button" hidden>🔔 Turn on “your move” alerts</button>

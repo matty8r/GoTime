@@ -230,3 +230,10 @@ input[type=text]:focus { border-color: rgba(232,180,90,.7); }
 #confirm { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(10,8,5,.72); backdrop-filter: blur(6px); animation: fade .2s; }
 #confirm h2 { margin: 0; font-size: 24px; }
 .btn.danger { color: #2a0a05; background: linear-gradient(180deg, #ffab9c 0%, #f1705b 55%, #d9503b 100%); box-shadow: 0 1px 0 rgba(255,255,255,.5) inset, 0 -2px 0 rgba(120,20,0,.35) inset, 0 6px 14px rgba(0,0,0,.4); }
+
+/* lobby: new-game card */
+.card-title { font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 4px 0 -4px; }
+#modeSeg, #botLevel, #botColor, #sizeSeg.two { grid-template-columns: repeat(2, 1fr); }
+#botOpts { display: flex; flex-direction: column; gap: 14px; }
+#botOpts[hidden] { display: none; }
+.seg button[hidden] { display: none; }
