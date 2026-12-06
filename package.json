@@ -1,0 +1,13 @@
+{
+  "name": "gotime",
+  "version": "0.1.0",
+  "description": "Play Go with friends on your iPhone — rooms, chat, and a rules engine that keeps everyone honest.",
+  "private": true,
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test \"test/*.test.js\""
+  },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}

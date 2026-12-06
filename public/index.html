@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="GoTime">
+<meta name="theme-color" content="#14110d">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<title>GoTime</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ───────── Lobby ───────── -->
+  <section id="lobby" class="screen">
+    <div class="lobby-hero">
+      <div class="logo" aria-hidden="true"><i class="b"></i><i class="w"></i></div>
+      <h1>GoTime</h1>
+      <p class="tag">Go with friends. Talk smack.</p>
+    </div>
+
+    <div class="card">
+      <label class="field">
+        <span>Your name</span>
+        <input id="name" type="text" maxlength="16" placeholder="Name" autocomplete="nickname" autocapitalize="words" enterkeyhint="done">
+      </label>
+
+      <div class="seg-label">Board</div>
+      <div class="seg" id="sizeSeg" role="radiogroup" aria-label="Board size">
+        <button data-size="9" type="button">9×9<small>quick</small></button>
+        <button data-size="13" type="button">13×13<small>medium</small></button>
+        <button data-size="19" type="button" class="on">19×19<small>classic</small></button>
+      </div>
+
+      <button id="createBtn" class="btn primary big" type="button">New game</button>
+
+      <div class="or"><span>or join a friend</span></div>
+
+      <div class="join-row">
+        <input id="code" type="text" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        <button id="joinBtn" class="btn" type="button">Join</button>
+      </div>
+      <p id="lobbyErr" class="err" hidden></p>
+    </div>
+    <p class="fine">Tip: in Safari, tap Share → <b>Add to Home Screen</b> for full-screen play.</p>
+  </section>
+
+  <!-- ───────── Game ───────── -->
+  <section id="game" class="screen" hidden>
+    <div class="player" id="pTop">
+      <i class="chip"></i>
+      <div class="who"><b class="pname"></b><span class="psub"></span></div>
+      <div class="caps"><span class="capn">0</span><small>captured</small></div>
+    </div>
+
+    <div id="boardWrap">
+      <div id="boardBox">
+        <canvas id="board"></canvas>
+      </div>
+      <div id="toast" role="status" aria-live="polite"></div>
+      <div id="bubble" hidden></div>
+    </div>
+
+    <div class="player me" id="pBot">
+      <i class="chip"></i>
+      <div class="who"><b class="pname"></b><span class="psub"></span></div>
+      <div class="caps"><span class="capn">0</span><small>captured</small></div>
+    </div>
+
+    <div id="status"></div>
+
+    <nav id="actions">
+      <button id="chatBtn" class="btn" type="button"><span>Chat</span><em id="badge" hidden>0</em></button>
+      <button id="leftBtn" class="btn" type="button">Pass</button>
+      <button id="mainBtn" class="btn primary" type="button">Place stone</button>
+      <button id="moreBtn" class="btn" type="button" aria-label="More">•••</button>
+    </nav>
+
+    <div id="menu" hidden>
+      <button data-act="invite" type="button">Invite a friend</button>
+      <button data-act="sound" type="button">Sound: on</button>
+      <button data-act="resign" type="button" class="danger">Resign</button>
+      <button data-act="leave" type="button">Leave game</button>
+    </div>
+
+    <!-- Result -->
+    <div id="result" hidden>
+      <div class="result-card">
+        <div class="trophy" id="resChip"></div>
+        <h2 id="resTitle"></h2>
+        <p id="resBody"></p>
+        <button id="rematchBtn" class="btn primary big" type="button">Rematch</button>
+        <button id="resCloseBtn" class="btn" type="button">Look at the board</button>
+      </div>
+    </div>
+
+    <!-- Chat sheet -->
+    <div id="sheet" hidden>
+      <div class="sheet-head">
+        <b>Chat</b><span id="roomTag"></span>
+        <button id="sheetClose" class="x" type="button" aria-label="Close chat">✕</button>
+      </div>
+      <div id="msgs"></div>
+      <div id="quick">
+        <button type="button">😏</button><button type="button">🔥</button><button type="button">😬</button>
+        <button type="button">Nice move</button><button type="button">Bold.</button><button type="button">Ko threat?</button><button type="button">Is that your final answer?</button>
+      </div>
+      <form id="chatForm" autocomplete="off">
+        <input id="chatInput" type="text" maxlength="300" placeholder="Say something…" enterkeyhint="send" autocomplete="off">
+        <button class="btn primary" type="submit">Send</button>
+      </form>
+    </div>
+  </section>
+
+  <div id="conn" hidden>Reconnecting…</div>
+  <label id="haptic" aria-hidden="true"><input type="checkbox" switch></label>
+</div>
+
+<script src="/go.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

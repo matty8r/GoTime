@@ -1,0 +1,728 @@
+(() => {
+'use strict';
+const Go = window.GoRules;
+const $ = (s, r = document) => r.querySelector(s);
+const NAMES = { 1: 'Black', 2: 'White' };
+
+/* ───────────────────────── storage / identity ───────────────────────── */
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch {} },
+  del(k) { try { localStorage.removeItem(k); } catch {} },
+};
+function uid() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  return 'x' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+let clientId = store.get('gt.id');
+if (!clientId) { clientId = uid(); store.set('gt.id', clientId); }
+let myName = store.get('gt.name', '');
+let soundOn = store.get('gt.sound', '1') === '1';
+
+/* ───────────────────────── sound + haptics ───────────────────────── */
+let actx;
+function audio() {
+  if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch {} }
+  if (actx && actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function clack(strength = 1, pitch = 1, delay = 0) {
+  if (!soundOn) return; const a = audio(); if (!a) return;
+  const t = a.currentTime + delay;
+  const len = Math.floor(a.sampleRate * 0.05), buf = a.createBuffer(1, len, a.sampleRate), d = buf.getChannelData(0);
+  for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+  const src = a.createBufferSource(); src.buffer = buf;
+  const bp = a.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2300 * pitch; bp.Q.value = 0.8;
+  const g = a.createGain(); g.gain.value = 0.6 * strength;
+  src.connect(bp); bp.connect(g); g.connect(a.destination); src.start(t);
+  const o = a.createOscillator(); o.type = 'sine';
+  o.frequency.setValueAtTime(230 * pitch, t); o.frequency.exponentialRampToValueAtTime(90 * pitch, t + 0.07);
+  const og = a.createGain(); og.gain.setValueAtTime(0.5 * strength, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.13);
+  o.connect(og); og.connect(a.destination); o.start(t); o.stop(t + 0.14);
+}
+function buzz() {
+  if (!soundOn) return; const a = audio(); if (!a) return; const t = a.currentTime;
+  const o = a.createOscillator(); o.type = 'square'; o.frequency.setValueAtTime(130, t); o.frequency.linearRampToValueAtTime(90, t + 0.16);
+  const g = a.createGain(); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.2);
+}
+function blip() {
+  if (!soundOn) return; const a = audio(); if (!a) return; const t = a.currentTime;
+  const o = a.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(760, t); o.frequency.exponentialRampToValueAtTime(1180, t + 0.08);
+  const g = a.createGain(); g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16);
+  o.connect(g); g.connect(a.destination); o.start(t); o.stop(t + 0.18);
+}
+function haptic(ms = 8) {
+  try { $('#haptic').click(); } catch {}            // iOS 17.4+ Safari: <input switch> ticks
+  try { if (navigator.vibrate) navigator.vibrate(ms); } catch {}
+}
+addEventListener('pointerdown', () => { if (soundOn) audio(); }, { passive: true });
+
+/* ───────────────────────── networking ───────────────────────── */
+let ws, retry = 0, intent = null, S = null, gameLike = null, pending = false;
+
+function connect() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen = () => { retry = 0; $('#conn').hidden = true; sendJoin(); };
+  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
+  ws.onclose = () => {
+    if (S || intent) $('#conn').hidden = false;
+    setTimeout(connect, Math.min(3000, 400 * ++retry));
+  };
+  ws.onerror = () => { try { ws.close(); } catch {} };
+}
+function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
+function sendJoin() {
+  if (!intent) return;
+  send({ t: 'join', id: clientId, name: myName, room: intent.room || null, size: intent.size });
+}
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && (!ws || ws.readyState > 1)) connect();
+});
+
+function onMsg(m) {
+  switch (m.t) {
+    case 'state': onState(m); break;
+    case 'chatlog': msgs.innerHTML = ''; unread = 0; m.msgs.forEach((x) => addChat(x, true)); updateBadge(); break;
+    case 'chat': addChat(m.msg); break;
+    case 'illegal': onIllegal(m); break;
+    case 'error':
+      if (m.fatal) {
+        intent = null; S = null; store.del('gt.room');
+        showScreen('lobby'); lobbyErr(m.message);
+      } else toast(m.message);
+      break;
+  }
+}
+
+/* ───────────────────────── screens / lobby ───────────────────────── */
+const lobby = $('#lobby'), gameEl = $('#game');
+function showScreen(which) { lobby.hidden = which !== 'lobby'; gameEl.hidden = which !== 'game'; if (which === 'game') layout(); }
+function lobbyErr(t) { const e = $('#lobbyErr'); e.textContent = t || ''; e.hidden = !t; }
+
+let pickedSize = Number(store.get('gt.size', '19'));
+function paintSize() { document.querySelectorAll('#sizeSeg button').forEach((b) => b.classList.toggle('on', Number(b.dataset.size) === pickedSize)); }
+paintSize();
+$('#sizeSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  pickedSize = Number(b.dataset.size); store.set('gt.size', pickedSize); paintSize(); haptic();
+});
+const nameEl = $('#name'), codeEl = $('#code');
+nameEl.value = myName;
+function needName() {
+  myName = nameEl.value.trim().slice(0, 16);
+  if (!myName) { lobbyErr('Pick a name so your friends know who’s talking smack.'); nameEl.focus(); return false; }
+  store.set('gt.name', myName); lobbyErr(''); return true;
+}
+$('#createBtn').addEventListener('click', () => {
+  if (!needName()) return;
+  intent = { room: null, size: pickedSize }; sendJoin();
+});
+function doJoin() {
+  if (!needName()) return;
+  const c = codeEl.value.trim().toUpperCase();
+  if (c.length !== 4) { lobbyErr('Game codes are 4 letters.'); codeEl.focus(); return; }
+  intent = { room: c }; sendJoin();
+}
+$('#joinBtn').addEventListener('click', doJoin);
+codeEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') doJoin(); });
+nameEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') nameEl.blur(); });
+codeEl.addEventListener('input', () => { codeEl.value = codeEl.value.toUpperCase().replace(/[^A-Z]/g, ''); });
+
+/* ───────────────────────── game state ───────────────────────── */
+let sel = null;            // {x,y} ghost stone awaiting confirmation
+let selErr = null;         // rules verdict for sel
+let lifting = false;       // finger currently down
+let anims = [];            // place / capture / pulse animations
+let resultDismissed = false;
+let toastTimer = 0;
+
+function game() {
+  if (!gameLike || gameLike._for !== S) {
+    gameLike = { size: S.size, komi: S.komi, board: S.board, turn: S.turn, captures: S.captures,
+      seen: new Set(S.seen), ko: S.ko, passes: S.passes, moveNumber: S.moveNumber, _for: S };
+  }
+  return gameLike;
+}
+const me = () => (S && S.you) || 0;
+const myTurn = () => S && S.phase === 'play' && me() && S.turn === me();
+
+function onState(s) {
+  const old = S;
+  const fresh = !old || old.room !== s.room;
+  S = s; gameLike = null; pending = false;
+  intent = { room: s.room };
+  store.set('gt.room', s.room);
+
+  if (fresh) {
+    history.replaceState(null, '', '?r=' + s.room);
+    anims = []; resultDismissed = false; unread = 0;
+    showScreen('game'); layout();
+  } else {
+    if (s.moveNumber < old.moveNumber || (old.phase === 'done' && s.phase === 'play')) {
+      anims = []; resultDismissed = false;
+    }
+    if (s.moveNumber > old.moveNumber && s.lastMove) onMove(s.lastMove, old);
+    if (s.phase !== old.phase || s.moveNumber !== old.moveNumber) { sel = null; selErr = null; }
+    if (s.phase === 'scoring' && old.phase !== 'scoring') toast('Both passed — tap any dead stones, then accept the score.', 'info', 4500);
+  }
+  if (S.phase !== 'play') { sel = null; selErr = null; }
+  ui(); requestDraw();
+}
+
+function onMove(lm, old) {
+  const now = performance.now();
+  if (lm.pass) { toast(`${nameOf(lm.color)} passed.`, 'info'); blip(); return; }
+  const i = lm.y * S.size + lm.x;
+  anims.push({ k: 'place', i, color: lm.color, t0: now, dur: 240 });
+  clack(1);
+  haptic(10);
+  (lm.captured || []).forEach((c, n) => {
+    anims.push({ k: 'cap', i: c, color: Go.opp(lm.color), t0: now + 60, dur: 420 });
+    clack(0.55, 0.8 + (n % 3) * 0.12, 0.07 + Math.min(n, 5) * 0.045);
+  });
+  if ((lm.captured || []).length) setTimeout(() => haptic(18), 70);
+}
+
+function nameOf(color) { const p = S && S.players[color]; return p ? p.name : NAMES[color]; }
+
+function onIllegal(m) {
+  pending = false;
+  buzz(); haptic(30);
+  toast(m.message, 'err', 4200, m.y);
+  shake();
+  if (m.x != null) anims.push({ k: 'pulse', i: m.y * S.size + m.x, t0: performance.now(), dur: 650 });
+  ui(); requestDraw();
+}
+function shake() {
+  const b = $('#boardBox'); b.classList.remove('shake'); void b.offsetWidth; b.classList.add('shake');
+  setTimeout(() => b.classList.remove('shake'), 450);
+}
+// `row` (optional) is the board row being talked about; the toast goes on the far half so it never hides it.
+function toast(text, kind, ms = 3200, row) {
+  const t = $('#toast');
+  const low = row != null && S && row < S.size / 2;
+  t.textContent = text; t.className = (kind === 'info' ? 'info ' : '') + (low ? 'bot ' : '') + 'show';
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('show'), ms);
+}
+function hideToast() { clearTimeout(toastTimer); $('#toast').classList.remove('show'); }
+
+/* ───────────────────────── board rendering ───────────────────────── */
+const canvas = $('#board'), ctx = canvas.getContext('2d');
+let side = 0, dpr = 1, cell = 0, pad = 0, R = 0, SP = 0, bgCache = null, sprites = null, lastSize = 0;
+
+function layout() {
+  if (!S || gameEl.hidden) return;
+  const wrap = $('#boardWrap'), w = wrap.clientWidth, h = wrap.clientHeight;
+  const s = Math.floor(Math.min(w, h));
+  if (s < 80) return;
+  side = s; dpr = Math.min(window.devicePixelRatio || 1, 3);
+  const n = S.size;
+  cell = side / (n - 1 + 1.7); pad = cell * 0.85; R = cell * 0.485; SP = R * 0.55;
+  canvas.style.width = canvas.style.height = side + 'px';
+  canvas.width = canvas.height = Math.round(side * dpr);
+  $('#boardBox').style.width = $('#boardBox').style.height = side + 'px';
+  bgCache = null; sprites = null; lastSize = n;
+  requestDraw();
+}
+new ResizeObserver(layout).observe($('#boardWrap'));
+addEventListener('resize', layout);
+addEventListener('orientationchange', () => setTimeout(layout, 200));
+
+function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+function makeBoardBg() {
+  const c = document.createElement('canvas'); c.width = c.height = Math.round(side * dpr);
+  const g = c.getContext('2d'); g.scale(dpr, dpr);
+  const base = g.createLinearGradient(0, 0, side, side);
+  base.addColorStop(0, '#e6bb75'); base.addColorStop(0.45, '#dcaa5f'); base.addColorStop(1, '#cf9a4d');
+  g.fillStyle = base; g.fillRect(0, 0, side, side);
+  const r = rng(11);
+  // broad tonal planks of colour
+  for (let k = 0; k < 9; k++) {
+    const y = r() * side, hgt = side * (0.08 + r() * 0.18);
+    const lg = g.createLinearGradient(0, y, 0, y + hgt);
+    const dark = r() < 0.5;
+    lg.addColorStop(0, 'rgba(0,0,0,0)'); lg.addColorStop(0.5, dark ? 'rgba(110,60,10,.07)' : 'rgba(255,225,160,.10)'); lg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = lg; g.fillRect(0, y, side, hgt);
+  }
+  // fine wavy grain
+  for (let k = 0; k < 190; k++) {
+    const y0 = r() * side, amp = 1.5 + r() * 6, f = 0.004 + r() * 0.012, ph = r() * 6.28;
+    g.beginPath();
+    for (let x = -8; x <= side + 8; x += 7) {
+      const y = y0 + Math.sin(x * f + ph) * amp + Math.sin(x * f * 3.3 + ph * 1.7) * amp * 0.28;
+      x <= -8 ? g.moveTo(x, y) : g.lineTo(x, y);
+    }
+    g.strokeStyle = `rgba(${95 + (r() * 40 | 0)},${55 + (r() * 30 | 0)},${12 + (r() * 22 | 0)},${0.03 + r() * 0.08})`;
+    g.lineWidth = 0.5 + r() * 2.1; g.stroke();
+  }
+  // a few knots / pores
+  for (let k = 0; k < 30; k++) {
+    const x = r() * side, y = r() * side;
+    g.fillStyle = `rgba(90,50,10,${0.04 + r() * 0.06})`; g.beginPath(); g.ellipse(x, y, 1 + r() * 7, 0.5 + r() * 1.2, 0, 0, 6.3); g.fill();
+  }
+  // vignette + inner bevel
+  const vg = g.createRadialGradient(side / 2, side / 2, side * 0.35, side / 2, side / 2, side * 0.78);
+  vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(70,35,0,.30)');
+  g.fillStyle = vg; g.fillRect(0, 0, side, side);
+  g.strokeStyle = 'rgba(255,240,200,.35)'; g.lineWidth = 1.5; g.strokeRect(0.75, 0.75, side - 1.5, side - 1.5);
+  return c;
+}
+
+function pt(x, y) { return [pad + x * cell, pad + y * cell]; }
+
+function drawGrid(g) {
+  const n = S.size, a = pad, b = pad + (n - 1) * cell;
+  g.save();
+  g.strokeStyle = 'rgba(45,26,8,.74)'; g.lineWidth = Math.max(0.7, cell * 0.034);
+  g.beginPath();
+  for (let i = 0; i < n; i++) {
+    const p = pad + i * cell;
+    g.moveTo(a, p); g.lineTo(b, p); g.moveTo(p, a); g.lineTo(p, b);
+  }
+  g.stroke();
+  g.lineWidth = Math.max(1.4, cell * 0.08); g.strokeRect(a, a, b - a, b - a);
+  // star points
+  const st = n === 9 ? [2, 4, 6] : n === 13 ? [3, 6, 9] : [3, 9, 15];
+  g.fillStyle = 'rgba(40,22,6,.9)';
+  for (const sx of st) for (const sy of st) {
+    if (n === 9 && !((sx === 4 && sy === 4) || (sx !== 4 && sy !== 4))) continue;
+    if (n === 13 && !((sx === 6 && sy === 6) || (sx !== 6 && sy !== 6))) continue;
+    const [px, py] = pt(sx, sy); g.beginPath(); g.arc(px, py, cell * 0.12, 0, 6.3); g.fill();
+  }
+  // coordinates
+  g.fillStyle = 'rgba(70,40,10,.62)'; g.font = `600 ${Math.max(8, cell * 0.36)}px ui-rounded, -apple-system, system-ui`;
+  g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 0; i < n; i++) {
+    const p = pad + i * cell;
+    g.fillText(Go.colLetters[i], p, pad * 0.42); g.fillText(Go.colLetters[i], p, side - pad * 0.42);
+    g.fillText(String(n - i), pad * 0.42, p); g.fillText(String(n - i), side - pad * 0.42, p);
+  }
+  g.restore();
+}
+
+function makeSprite(color) {
+  const size = 2 * R + 2 * SP, c = document.createElement('canvas');
+  c.width = c.height = Math.ceil(size * dpr);
+  const g = c.getContext('2d'); g.scale(dpr, dpr);
+  const m = size / 2;
+  g.save();
+  g.shadowColor = 'rgba(40,18,0,.62)'; g.shadowBlur = R * 0.38 * dpr; g.shadowOffsetX = R * 0.07 * dpr; g.shadowOffsetY = R * 0.2 * dpr;
+  g.fillStyle = '#000'; g.beginPath(); g.arc(m, m, R * 0.98, 0, 6.3); g.fill(); g.restore();
+  let gr;
+  if (color === 1) {
+    gr = g.createRadialGradient(m - R * 0.34, m - R * 0.4, R * 0.04, m, m, R);
+    gr.addColorStop(0, '#858585'); gr.addColorStop(0.16, '#444'); gr.addColorStop(0.58, '#111'); gr.addColorStop(1, '#000');
+  } else {
+    gr = g.createRadialGradient(m - R * 0.3, m - R * 0.36, R * 0.04, m, m, R);
+    gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.55, '#f4f1e8'); gr.addColorStop(0.9, '#d6d2c4'); gr.addColorStop(1, '#b3aea0');
+  }
+  g.fillStyle = gr; g.beginPath(); g.arc(m, m, R, 0, 6.3); g.fill();
+  if (color === 2) { // soft under-curve shade
+    const sh = g.createRadialGradient(m + R * 0.25, m + R * 0.4, R * 0.1, m + R * 0.2, m + R * 0.3, R * 1.05);
+    sh.addColorStop(0, 'rgba(120,110,90,0)'); sh.addColorStop(1, 'rgba(120,110,90,.28)');
+    g.fillStyle = sh; g.beginPath(); g.arc(m, m, R, 0, 6.3); g.fill();
+  }
+  const hx = m - R * 0.36, hy = m - R * 0.42;
+  const sp = g.createRadialGradient(hx, hy, 0, hx, hy, R * (color === 1 ? 0.5 : 0.38));
+  sp.addColorStop(0, color === 1 ? 'rgba(255,255,255,.58)' : 'rgba(255,255,255,.95)'); sp.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = sp; g.beginPath(); g.arc(m, m, R, 0, 6.3); g.fill();
+  c._size = size;
+  return c;
+}
+function sprite(color) {
+  if (!sprites) sprites = { 1: makeSprite(1), 2: makeSprite(2) };
+  return sprites[color];
+}
+function drawStone(g, color, px, py, scale = 1, alpha = 1) {
+  const sp = sprite(color), s = sp._size * scale;
+  g.globalAlpha = alpha; g.drawImage(sp, px - s / 2, py - s / 2, s, s); g.globalAlpha = 1;
+}
+
+const ease = (t) => 1 - Math.pow(1 - Math.min(1, Math.max(0, t)), 3);
+
+function draw(now = performance.now()) {
+  if (!S || !side) return;
+  if (!bgCache) bgCache = makeBoardBg();
+  const g = ctx;
+  g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.clearRect(0, 0, side, side);
+  g.drawImage(bgCache, 0, 0, side, side);
+  drawGrid(g);
+
+  const n = S.size, scoring = S.phase === 'scoring' || (S.phase === 'done' && S.result && S.result.reason === 'score');
+  const dead = new Set(S.dead);
+  let sc = null;
+  if (scoring) sc = Go.score(game(), dead);
+
+  // selection crosshair
+  if (sel && myTurn()) {
+    const [sx, sy] = pt(sel.x, sel.y);
+    g.save(); g.strokeStyle = selErr ? 'rgba(200,50,30,.55)' : 'rgba(40,90,200,.45)'; g.lineWidth = Math.max(1, cell * 0.06);
+    g.beginPath(); g.moveTo(pad, sy); g.lineTo(pad + (n - 1) * cell, sy); g.moveTo(sx, pad); g.lineTo(sx, pad + (n - 1) * cell); g.stroke(); g.restore();
+  }
+
+  // territory
+  if (sc) {
+    for (let i = 0; i < n * n; i++) {
+      if ((S.board[i] === 0 || dead.has(i)) && sc.owner[i]) {
+        const [px, py] = pt(i % n, (i / n) | 0), h = cell * 0.17;
+        g.fillStyle = sc.owner[i] === 1 ? 'rgba(15,10,5,.85)' : 'rgba(255,252,240,.95)';
+        g.strokeStyle = 'rgba(40,22,6,.5)'; g.lineWidth = 1;
+        g.beginPath(); g.rect(px - h, py - h, h * 2, h * 2); g.fill(); g.stroke();
+      }
+    }
+  }
+
+  // stones
+  const placing = new Map(anims.filter((a) => a.k === 'place').map((a) => [a.i, a]));
+  for (let i = 0; i < n * n; i++) {
+    const c = S.board[i]; if (!c) continue;
+    const [px, py] = pt(i % n, (i / n) | 0);
+    const an = placing.get(i);
+    if (an) {
+      const e = ease((now - an.t0) / an.dur);
+      drawStone(g, c, px, py, 1 + 0.28 * (1 - e), 0.35 + 0.65 * e);
+    } else if (dead.has(i)) {
+      drawStone(g, c, px, py, 0.92, 0.38);
+      g.save(); g.strokeStyle = c === 1 ? 'rgba(255,255,255,.7)' : 'rgba(0,0,0,.6)'; g.lineWidth = 1.6; const h = cell * 0.14;
+      g.beginPath(); g.moveTo(px - h, py - h); g.lineTo(px + h, py + h); g.moveTo(px + h, py - h); g.lineTo(px - h, py + h); g.stroke(); g.restore();
+    } else drawStone(g, c, px, py);
+  }
+
+  // captured stones fading away
+  for (const a of anims) if (a.k === 'cap' && now >= a.t0) {
+    const e = ease((now - a.t0) / a.dur), [px, py] = pt(a.i % n, (a.i / n) | 0);
+    drawStone(g, a.color, px, py - e * cell * 0.25, 1 - 0.25 * e, 1 - e);
+  }
+
+  // last-move ring
+  const lm = S.lastMove;
+  if (lm && !lm.pass && S.board[lm.y * n + lm.x]) {
+    const [px, py] = pt(lm.x, lm.y);
+    g.save(); g.lineWidth = Math.max(1.6, cell * 0.09);
+    g.strokeStyle = lm.color === 1 ? 'rgba(240,190,100,.95)' : 'rgba(190,100,20,.95)';
+    g.beginPath(); g.arc(px, py, R * 0.46, 0, 6.3); g.stroke(); g.restore();
+  }
+
+  // ko marker
+  if (S.phase === 'play' && S.ko >= 0 && S.board[S.ko] === 0) {
+    const [px, py] = pt(S.ko % n, (S.ko / n) | 0), h = cell * 0.2;
+    g.save(); g.strokeStyle = 'rgba(190,40,20,.9)'; g.lineWidth = Math.max(1.6, cell * 0.09); g.setLineDash([cell * 0.14, cell * 0.1]);
+    g.strokeRect(px - h, py - h, h * 2, h * 2); g.restore();
+  }
+
+  // ghost stone
+  if (sel && myTurn()) {
+    const [px, py] = pt(sel.x, sel.y), pulse = 0.5 + 0.5 * Math.sin(now / 220);
+    drawStone(g, me(), px, py, lifting ? 1.14 : 1, selErr ? 0.4 : 0.55 + 0.15 * pulse);
+    if (selErr) {
+      g.save(); g.strokeStyle = 'rgba(210,45,25,.95)'; g.lineWidth = Math.max(2, cell * 0.12); const h = cell * 0.2;
+      g.beginPath(); g.moveTo(px - h, py - h); g.lineTo(px + h, py + h); g.moveTo(px + h, py - h); g.lineTo(px - h, py + h); g.stroke(); g.restore();
+    }
+  }
+
+  // illegal-move pulse
+  for (const a of anims) if (a.k === 'pulse') {
+    const e = (now - a.t0) / a.dur; if (e < 0 || e > 1) continue;
+    const [px, py] = pt(a.i % n, (a.i / n) | 0);
+    g.save(); g.strokeStyle = `rgba(215,50,30,${1 - e})`; g.lineWidth = Math.max(2, cell * 0.12);
+    g.beginPath(); g.arc(px, py, R * (0.6 + e * 0.9), 0, 6.3); g.stroke(); g.restore();
+  }
+}
+
+let raf = 0;
+function requestDraw() { if (!raf) raf = requestAnimationFrame(frame); }
+function frame(now) {
+  raf = 0;
+  anims = anims.filter((a) => now < a.t0 + a.dur + 30);
+  draw(now);
+  if (anims.length || (sel && myTurn())) requestDraw();
+}
+
+/* ───────────────────────── touch / pointer input ───────────────────────── */
+let down = null;
+function canvasPos(e) {
+  const r = canvas.getBoundingClientRect();
+  return { x: (e.clientX - r.left) * (side / r.width), y: (e.clientY - r.top) * (side / r.height) };
+}
+function snap(px, py) {
+  const x = Math.round((px - pad) / cell), y = Math.round((py - pad) / cell);
+  if (x < 0 || y < 0 || x >= S.size || y >= S.size) return null;
+  return { x, y };
+}
+function setSel(p) {
+  const same = sel && p && sel.x === p.x && sel.y === p.y;
+  sel = p;
+  if (!p) { selErr = null; hideToast(); return; }
+  if (!same) haptic(4);
+  const r = Go.play(game(), p.x, p.y);
+  selErr = r.ok ? null : r;
+  if (selErr) { toast(selErr.message, 'err', 6000, p.y); buzz(); }
+  else hideToast();
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (!S) return;
+  e.preventDefault();
+  const p = canvasPos(e);
+
+  if (S.phase === 'scoring' && me()) {
+    const s = snap(p.x, p.y);
+    if (s && S.board[s.y * S.size + s.x]) { send({ t: 'toggleDead', x: s.x, y: s.y }); haptic(8); clack(0.4, 1.3); }
+    return;
+  }
+  if (S.phase !== 'play') return;
+  if (!me()) return;
+  if (!myTurn()) { toast(`It’s ${nameOf(S.turn)}’s turn — hang tight.`, 'info', 1800); return; }
+
+  try { canvas.setPointerCapture(e.pointerId); } catch {}
+  const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+  const lift = touch ? cell * 1.7 : 0;
+  down = { id: e.pointerId, lift, sx: p.x, sy: p.y, moved: false, confirm: false };
+
+  if (sel) {
+    const [qx, qy] = pt(sel.x, sel.y);
+    if (Math.hypot(p.x - qx, p.y - qy) < cell * 0.75 && !selErr) { down.confirm = true; requestDraw(); return; }
+  }
+  aim(p, lift);
+  lifting = true; requestDraw();
+});
+// The ghost floats `lift` above a touch so the finger doesn't hide it. Near the bottom edge the
+// lift tapers to zero so the last rows stay reachable: aimY = max(y - lift, 2y - side).
+function aimY(y, lift) { return lift ? Math.max(y - lift, 2 * y - side) : y; }
+function aim(p, lift) {
+  const s = snap(p.x, aimY(p.y, lift));
+  if (!s) { return; }
+  if (S.board[s.y * S.size + s.x]) { // occupied: don't select; tell them
+    if (!sel || sel.x !== s.x || sel.y !== s.y) {
+      setSel(null);
+      toast('There’s already a stone there.', 'err', 1800, s.y);
+      anims.push({ k: 'pulse', i: s.y * S.size + s.x, t0: performance.now(), dur: 500 });
+    }
+    return;
+  }
+  setSel(s);
+}
+canvas.addEventListener('pointermove', (e) => {
+  if (!down || e.pointerId !== down.id) return;
+  const p = canvasPos(e);
+  if (Math.hypot(p.x - down.sx, p.y - down.sy) > 6) down.moved = true;
+  if (down.confirm) { if (down.moved) down.confirm = false; else return; }
+  aim(p, down.lift); requestDraw();
+});
+function endPointer(e, cancelled) {
+  if (!down || e.pointerId !== down.id) return;
+  const wasConfirm = down.confirm && !down.moved && !cancelled;
+  down = null; lifting = false;
+  if (wasConfirm) placeSel();
+  requestDraw(); ui();
+}
+canvas.addEventListener('pointerup', (e) => endPointer(e, false));
+canvas.addEventListener('pointercancel', (e) => endPointer(e, true));
+
+function placeSel() {
+  if (!sel || selErr || !myTurn() || pending) return;
+  pending = true;
+  send({ t: 'move', x: sel.x, y: sel.y });
+  sel = null; selErr = null; ui();
+  setTimeout(() => { pending = false; ui(); }, 2500); // safety net if a reply is lost
+}
+
+/* ───────────────────────── HUD ───────────────────────── */
+function fillPlayer(el, color) {
+  const p = S.players[color];
+  const chip = $('.chip', el); chip.className = 'chip ' + (p ? 'c' + color : 'c0');
+  $('.pname', el).textContent = p ? p.name + (S.you === color ? ' (you)' : '') : 'Waiting for opponent…';
+  const sub = $('.psub', el);
+  sub.textContent = '';
+  if (p) {
+    const d = document.createElement('span'); d.className = 'dot' + (p.online ? '' : ' off'); sub.appendChild(d);
+    sub.appendChild(document.createTextNode(`${NAMES[color]} · ${p.online ? 'online' : 'away'}`));
+  } else sub.textContent = NAMES[color];
+  $('.capn', el).textContent = S.captures[color];
+  el.classList.toggle('turn', S.phase === 'play' && S.turn === color);
+}
+
+function ui() {
+  if (!S) return;
+  const m = me() || 1, o = Go.opp(m);
+  fillPlayer($('#pTop'), o); fillPlayer($('#pBot'), m);
+  $('#roomTag').textContent = S.room + (S.watchers ? ` · ${S.watchers} watching` : '');
+
+  const st = $('#status'), L = $('#leftBtn'), M = $('#mainBtn');
+  const nm = (c) => nameOf(c);
+  let status = '', leftTxt = 'Pass', leftOn = false, mainTxt = 'Place stone', mainOn = false;
+
+  if (S.phase === 'waiting') {
+    status = `Waiting for a friend — game code <b>${S.room}</b>`;
+    mainTxt = 'Invite a friend'; mainOn = true; leftTxt = 'Pass';
+  } else if (S.phase === 'play') {
+    const lm = S.lastMove, n = S.size;
+    const last = lm ? (lm.pass ? `${nm(lm.color)} passed` : `${nm(lm.color)} played ${Go.coord(n, lm.x, lm.y)}`) : '';
+    if (!me()) status = `Watching · ${nm(S.turn)} to move`;
+    else if (myTurn()) {
+      if (selErr) status = `<span style="color:var(--danger)">Not allowed — pick another point</span>`;
+      else if (sel) status = `Tap <b>${Go.coord(n, sel.x, sel.y)}</b> again or press Place`;
+      else status = `Your move <small>· ${last || 'tap the board to aim'}</small>`;
+      if (!sel && S.ko >= 0) status = `Your move <small>· ko at ${Go.coord(n, S.ko % n, (S.ko / n) | 0)} — can’t retake yet</small>`;
+    } else status = `${nm(S.turn)} is thinking… <small>${last ? '· ' + last : ''}</small>`;
+    leftOn = !!myTurn(); mainOn = !!(myTurn() && sel && !selErr && !pending);
+    mainTxt = myTurn() ? (sel && !selErr ? `Place ${Go.coord(n, sel.x, sel.y)}` : 'Place stone') : 'Waiting…';
+  } else if (S.phase === 'scoring') {
+    const sc = Go.score(game(), new Set(S.dead));
+    status = `Black <b>${sc.black}</b> · White <b>${sc.white}</b> + ${sc.komi} komi <small>· tap dead groups</small>`;
+    const iAcc = S.accepts.includes(me());
+    leftTxt = 'Resume'; leftOn = !!me();
+    mainTxt = iAcc ? 'Waiting for ' + nm(Go.opp(me())) : 'Accept score';
+    mainOn = !!me() && !iAcc;
+  } else if (S.phase === 'done') {
+    status = resultLine();
+    leftTxt = 'Pass'; leftOn = false;
+    const iVoted = S.rematch.includes(me());
+    mainTxt = iVoted ? 'Waiting for ' + nm(Go.opp(me())) : 'Rematch'; mainOn = !!me() && !iVoted;
+  }
+  st.innerHTML = status;
+  L.textContent = leftTxt; L.disabled = !leftOn;
+  M.textContent = mainTxt; M.disabled = !mainOn;
+
+  const resign = $('#menu [data-act=resign]');
+  resign.hidden = !(me() && (S.phase === 'play' || S.phase === 'scoring'));
+  $('#menu [data-act=sound]').textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
+
+  // result overlay
+  const showRes = S.phase === 'done' && !resultDismissed;
+  $('#result').hidden = !showRes;
+  if (showRes) fillResult();
+}
+
+function resultLine() {
+  const r = S.result; if (!r) return '';
+  if (r.reason === 'resign') return `${nameOf(Go.opp(r.winner))} resigned · <b>${nameOf(r.winner)}</b> wins`;
+  return `<b>${nameOf(r.winner)}</b> wins by ${r.margin}`;
+}
+function fillResult() {
+  const r = S.result, won = me() && r.winner === me();
+  $('#resChip').className = 'trophy chip c' + r.winner;
+  $('#resTitle').textContent = !me() ? `${nameOf(r.winner)} wins` : won ? 'You win!' : 'You lost.';
+  $('#resBody').textContent = r.reason === 'resign'
+    ? `${nameOf(Go.opp(r.winner))} resigned.`
+    : `${nameOf(r.winner)} wins by ${r.margin}. Black ${r.black} · White ${r.white} + ${r.komi} komi.`;
+  const voted = S.rematch.includes(me());
+  const b = $('#rematchBtn'); b.textContent = voted ? 'Waiting for opponent…' : 'Rematch (swap colours)'; b.disabled = !me() || voted;
+}
+
+/* ───────────────────────── buttons ───────────────────────── */
+$('#leftBtn').addEventListener('click', () => {
+  if (S.phase === 'play') send({ t: 'pass' });
+  else if (S.phase === 'scoring') send({ t: 'resume' });
+});
+$('#mainBtn').addEventListener('click', () => {
+  if (S.phase === 'play') placeSel();
+  else if (S.phase === 'waiting') invite();
+  else if (S.phase === 'scoring') send({ t: 'accept' });
+  else if (S.phase === 'done') send({ t: 'rematch' });
+});
+$('#rematchBtn').addEventListener('click', () => send({ t: 'rematch' }));
+$('#resCloseBtn').addEventListener('click', () => { resultDismissed = true; ui(); });
+
+const menu = $('#menu');
+$('#moreBtn').addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; ui(); });
+document.addEventListener('click', (e) => { if (!menu.hidden && !menu.contains(e.target)) menu.hidden = true; });
+menu.addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  menu.hidden = true;
+  switch (b.dataset.act) {
+    case 'invite': invite(); break;
+    case 'sound': soundOn = !soundOn; store.set('gt.sound', soundOn ? '1' : '0'); clack(); ui(); break;
+    case 'resign': if (confirm('Resign this game?')) send({ t: 'resign' }); break;
+    case 'leave':
+      if (!confirm('Leave this game? You can rejoin with the code ' + S.room + '.')) break;
+      intent = null; S = null; store.del('gt.room'); history.replaceState(null, '', '/');
+      codeEl.value = ''; showScreen('lobby');
+      break;
+  }
+});
+
+async function invite() {
+  const url = `${location.origin}/?r=${S.room}`;
+  const text = `Join my game of Go on GoTime — code ${S.room}`;
+  try {
+    if (navigator.share) { await navigator.share({ title: 'GoTime', text, url }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); toast('Invite link copied — paste it to your friend.', 'info'); }
+  catch { prompt('Send this link to your friend:', url); }
+}
+
+/* ───────────────────────── chat ───────────────────────── */
+const msgsEl = $('#msgs'), msgs = msgsEl, sheet = $('#sheet'), badge = $('#badge');
+let unread = 0, bubbleTimer = 0;
+const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|️|‍){1,6}$/u;
+
+function addChat(m, silent) {
+  const el = document.createElement('div');
+  const mine = m.cid && m.cid === clientId;
+  if (m.system) { el.className = 'm sys'; el.textContent = m.text; }
+  else {
+    el.className = 'm' + (mine ? ' mine' : '') + (EMOJI_ONLY.test(m.text) ? ' emoji' : '');
+    const f = document.createElement('span'); f.className = 'from'; f.textContent = m.from + (m.color ? ` · ${NAMES[m.color]}` : '');
+    const t = document.createElement('span'); t.textContent = m.text;
+    el.append(f, t);
+  }
+  const nearBottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
+  msgsEl.appendChild(el);
+  if (nearBottom || silent) msgsEl.scrollTop = msgsEl.scrollHeight;
+  if (silent || m.system || mine) return;
+  blip(); haptic(6);
+  if (sheet.hidden) {
+    unread++; updateBadge();
+    const b = $('#bubble'); b.textContent = '';
+    const n = document.createElement('b'); n.textContent = m.from; b.append(n, document.createTextNode(m.text));
+    b.hidden = false; clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => { b.hidden = true; }, 4500);
+  }
+}
+function updateBadge() { badge.hidden = unread === 0; badge.textContent = unread > 9 ? '9+' : unread; }
+$('#bubble').addEventListener('click', openChat);
+function openChat() {
+  sheet.hidden = false; unread = 0; updateBadge(); $('#bubble').hidden = true; fitSheet();
+  requestAnimationFrame(() => { msgsEl.scrollTop = msgsEl.scrollHeight; });
+}
+function closeChat() { sheet.hidden = true; $('#chatInput').blur(); }
+$('#chatBtn').addEventListener('click', openChat);
+$('#sheetClose').addEventListener('click', closeChat);
+$('#chatForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const i = $('#chatInput'), text = i.value.trim(); if (!text) return;
+  send({ t: 'chat', text, name: myName }); i.value = ''; haptic(6);
+});
+$('#quick').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  send({ t: 'chat', text: b.textContent, name: myName }); haptic(6);
+});
+function fitSheet() {
+  const v = window.visualViewport; if (!v) return;
+  sheet.style.top = v.offsetTop + 'px'; sheet.style.bottom = 'auto'; sheet.style.height = v.height + 'px';
+  if (!sheet.hidden) requestAnimationFrame(() => { msgsEl.scrollTop = msgsEl.scrollHeight; });
+}
+if (window.visualViewport) {
+  visualViewport.addEventListener('resize', fitSheet);
+  visualViewport.addEventListener('scroll', fitSheet);
+}
+$('#chatInput').addEventListener('focus', () => setTimeout(() => { window.scrollTo(0, 0); fitSheet(); }, 250));
+
+/* ───────────────────────── boot ───────────────────────── */
+(function boot() {
+  const qs = new URLSearchParams(location.search);
+  const urlRoom = (qs.get('r') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
+  const savedRoom = store.get('gt.room', '');
+  const room = urlRoom || savedRoom;
+  if (room && myName) intent = { room };
+  else if (urlRoom) { codeEl.value = urlRoom; lobbyErr('You’ve been invited to game ' + urlRoom + ' — enter your name and tap Join.'); }
+  connect();
+})();
+
+// Test hook (harmless in production): lets automated tests read state.
+window.__gt = { get S() { return S; }, get geom() { return { side, cell, pad }; }, get sel() { return sel; } };
+})();
