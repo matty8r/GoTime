@@ -10,6 +10,7 @@
  */
 import { Room, makeCode } from '../lib/room.js';
 import ASSETS from './assets.generated.js';
+import { sendPush, allowedEndpoint } from './webpush.mjs';
 
 const PREFIX = '/go';
 const CODE_RE = /^[A-Z]{4}$/;
@@ -17,6 +18,11 @@ const IDLE_MS = 12 * 60 * 60 * 1000; // forget abandoned games after 12h
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
 const stubFor = (env, code) => env.ROOMS.get(env.ROOMS.idFromName(code));
+const clientFor = (env, name) => env.CLIENTS.get(env.CLIENTS.idFromName(name));
+const validId = (id) => typeof id === 'string' && id.length >= 8 && id.length <= 64;
+const XFER_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+const readJson = async (req) => { try { return await req.json(); } catch { return {}; } };
 
 export default {
   async fetch(req, env) {
@@ -45,6 +51,41 @@ export default {
       return json({ error: 'Could not allocate a game code, try again.' }, 503);
     }
 
+    if (sub === '/api/push/key') return json({ key: env.VAPID_PUBLIC && env.VAPID_PRIVATE_JWK ? env.VAPID_PUBLIC : null });
+
+    if (sub === '/api/push/subscribe' || sub === '/api/push/unsubscribe') {
+      if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      const b = await readJson(req);
+      if (!validId(b.id)) return json({ error: 'bad id' }, 400);
+      const endpoint = sub === '/api/push/subscribe' ? b.sub && b.sub.endpoint : b.endpoint;
+      if (sub === '/api/push/subscribe' && !allowedEndpoint(endpoint, env.ALLOW_LOCAL_PUSH === '1')) return json({ error: 'unsupported push service' }, 400);
+      const r = await clientFor(env, 'c:' + b.id).fetch('https://client' + sub.replace('/api/push', ''), { method: 'POST', body: JSON.stringify(b) });
+      return json({ ok: r.ok }, r.ok ? 200 : 400);
+    }
+
+    if (sub === '/api/transfer') {
+      if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      const b = await readJson(req);
+      if (!validId(b.id)) return json({ error: 'bad id' }, 400);
+      const payload = JSON.stringify({ id: b.id, name: String(b.name || '').slice(0, 16), rooms: (Array.isArray(b.rooms) ? b.rooms : []).map(normCode).filter((c) => CODE_RE.test(c)).slice(0, 30) });
+      for (let i = 0; i < 8; i++) {
+        let code = ''; const rnd = crypto.getRandomValues(new Uint8Array(8));
+        for (const x of rnd) code += XFER_ALPHABET[x % XFER_ALPHABET.length];
+        const r = await clientFor(env, 't:' + code).fetch('https://client/transfer', { method: 'POST', body: payload });
+        if (r.ok) return json({ code: code.slice(0, 4) + '-' + code.slice(4), expiresInMinutes: 10 });
+      }
+      return json({ error: 'Could not make a code, try again.' }, 503);
+    }
+
+    if (sub === '/api/claim') {
+      if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      const code = normCode((await readJson(req)).code);
+      if (code.length !== 8) return json({ error: 'That code doesn’t look right.' }, 400);
+      const r = await clientFor(env, 't:' + code).fetch('https://client/claim', { method: 'POST', body: '{}' });
+      if (!r.ok) return json({ error: 'That code is wrong or has expired.' }, 404);
+      return new Response(r.body, { headers: { 'Content-Type': 'application/json' } });
+    }
+
     if (sub === '/api/games') {
       if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       let id = '', codes = [];
@@ -68,20 +109,31 @@ export default {
 };
 
 export class GoRoom {
-  constructor(ctx) {
+  constructor(ctx, env) {
     this.ctx = ctx;
+    this.env = env;
     this.room = null;
     ctx.blockConcurrencyWhile(async () => {
       const saved = await ctx.storage.get('room');
-      if (saved) this.room = Room.deserialize(saved);
+      if (saved) this.room = this.hook(Room.deserialize(saved));
     });
+  }
+
+  // Push notifications are delivered by the recipient's own GoClient object.
+  hook(room) {
+    room.notify = (toId, payload) => {
+      this.ctx.waitUntil(
+        clientFor(this.env, 'c:' + toId).fetch('https://client/push', { method: 'POST', body: JSON.stringify(payload) }).catch(() => {}),
+      );
+    };
+    return room;
   }
 
   async fetch(req) {
     const url = new URL(req.url);
     if (url.pathname === '/init') {
       if (this.room) return new Response('exists', { status: 409 });
-      this.room = new Room(url.searchParams.get('code'), Number(url.searchParams.get('size')));
+      this.room = this.hook(new Room(url.searchParams.get('code'), Number(url.searchParams.get('size'))));
       await this.save();
       return new Response('ok');
     }
@@ -135,4 +187,61 @@ export class GoRoom {
       await this.ctx.storage.deleteAll();
     } else await this.ctx.storage.setAlarm(Date.now() + IDLE_MS);
   }
+}
+
+/**
+ * One per person (named "c:<clientId>") holding their push subscriptions, and one per
+ * transfer code (named "t:<CODE>") that lives for 10 minutes and can be claimed once.
+ */
+export class GoClient {
+  constructor(ctx, env) { this.ctx = ctx; this.env = env; }
+
+  async fetch(req) {
+    const url = new URL(req.url);
+    const b = await req.json().catch(() => ({}));
+    const st = this.ctx.storage;
+    const ok = (o = {}) => new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } });
+
+    switch (url.pathname) {
+      case '/subscribe': {
+        const sub = b.sub;
+        if (!sub || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) return new Response('bad sub', { status: 400 });
+        const subs = ((await st.get('subs')) || []).filter((s) => s.endpoint !== sub.endpoint);
+        subs.push({ endpoint: sub.endpoint, keys: { p256dh: sub.keys.p256dh, auth: sub.keys.auth } });
+        await st.put('subs', subs.slice(-5));
+        return ok();
+      }
+      case '/unsubscribe': {
+        await st.put('subs', ((await st.get('subs')) || []).filter((s) => s.endpoint !== b.endpoint));
+        return ok();
+      }
+      case '/push': {
+        const subs = (await st.get('subs')) || [];
+        if (!subs.length || !this.env.VAPID_PRIVATE_JWK) return ok({ sent: 0 });
+        const payload = { title: String(b.title || 'GoTime').slice(0, 80), body: String(b.body || '').slice(0, 160), room: b.room };
+        const allowLocal = this.env.ALLOW_LOCAL_PUSH === '1';
+        const results = await Promise.all(subs.map((s) => (allowedEndpoint(s.endpoint, allowLocal)
+          ? sendPush(s, payload, this.env).catch(() => 0) : Promise.resolve(410))));
+        const keep = subs.filter((_, i) => results[i] !== 404 && results[i] !== 410);
+        if (keep.length !== subs.length) await st.put('subs', keep);
+        return ok({ sent: results.filter((r) => r >= 200 && r < 300).length });
+      }
+      case '/transfer': {
+        if (await st.get('xfer')) return new Response('exists', { status: 409 });
+        await st.put('xfer', b);
+        await st.setAlarm(Date.now() + 10 * 60 * 1000);
+        return ok();
+      }
+      case '/claim': {
+        const x = await st.get('xfer');
+        if (!x) return new Response('none', { status: 404 });
+        await st.deleteAll();
+        return ok(x);
+      }
+    }
+    return new Response('not found', { status: 404 });
+  }
+
+  // Transfer codes expire. (Client objects never set an alarm.)
+  async alarm() { await this.ctx.storage.deleteAll(); }
 }

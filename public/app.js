@@ -74,6 +74,7 @@ function connect() {
   ws = mine;
   mine.onopen = () => {
     retry = 0; $('#conn').hidden = true; sendJoin();
+    if (document.visibilityState !== 'visible') send({ t: 'away' });
     clearInterval(pingTimer); pingTimer = setInterval(() => send({ t: 'ping' }), 25000);
   };
   mine.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
@@ -212,8 +213,8 @@ function renderGames() {
   }
 }
 let refreshing = false;
-async function refreshGames() {
-  renderGames();
+async function refreshGames(skipRender) {
+  if (!skipRender) renderGames();
   if (!games.length || refreshing) return;
   refreshing = true;
   try {
@@ -736,6 +737,7 @@ menu.addEventListener('click', (e) => {
   switch (b.dataset.act) {
     case 'invite': invite(); break;
     case 'learn': openLearn(); break;
+    case 'notif': notifClick(); break;
     case 'sound': soundOn = !soundOn; store.set('gt.sound', soundOn ? '1' : '0'); clack(); ui(); break;
     case 'resign': if (confirm('Resign this game?')) send({ t: 'resign' }); break;
     case 'leave': // back to the lobby; your seat is kept, the game stays in "Your games"
@@ -811,6 +813,118 @@ if (window.visualViewport) {
 }
 $('#chatInput').addEventListener('focus', () => setTimeout(() => { window.scrollTo(0, 0); fitSheet(); }, 250));
 
+/* ───────────────────────── alerts (web push) ───────────────────────── */
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+let pushKey = null, swReg = null;
+const canPush = () => !!(swReg && 'PushManager' in window && 'Notification' in window);
+const b64uBytes = (s) => { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), (c) => c.charCodeAt(0)); };
+const sameKey = (buf, bytes) => { const a = new Uint8Array(buf || []); return a.length === bytes.length && a.every((v, i) => v === bytes[i]); };
+const postJson = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+async function initPush() {
+  if (!('serviceWorker' in navigator)) return;
+  try { const r = await fetch('api/push/key'); if (!r.ok) return; pushKey = (await r.json()).key; } catch { return; }
+  if (!pushKey) return;                                   // this server doesn't do push (e.g. local Node)
+  try { swReg = await navigator.serviceWorker.register('sw.js'); } catch {}
+  navigator.serviceWorker.addEventListener('message', (e) => { if (e.data && e.data.t === 'open' && e.data.room) openRoomFromAlert(e.data.room); });
+  if (canPush() && Notification.permission === 'granted') { try { await subscribePush(); } catch {} } // keep server in sync
+  await paintNotifBtn();
+}
+function openRoomFromAlert(room) { if (!myName) return; if (S && S.room === room) return; S = null; enterRoom(room); }
+
+async function currentSub() { try { return swReg ? await swReg.pushManager.getSubscription() : null; } catch { return null; } }
+async function paintNotifBtn() {
+  const b = $('#notifBtn');
+  if (!pushKey) { b.hidden = true; return; }
+  if (!canPush()) {
+    b.hidden = !(isIOS && !standalone);                   // iPhone Safari tab: explain how to install
+    b.textContent = '🔔 Get “your move” alerts'; return;
+  }
+  b.hidden = false;
+  if (Notification.permission === 'denied') b.textContent = '🔔 Alerts are blocked — how to fix';
+  else if (Notification.permission === 'granted' && await currentSub()) b.textContent = '🔔 Alerts are on — tap to turn off';
+  else b.textContent = '🔔 Turn on “your move” alerts';
+}
+async function subscribePush() {
+  const want = b64uBytes(pushKey);
+  let sub = await swReg.pushManager.getSubscription();
+  if (sub && !sameKey(sub.options && sub.options.applicationServerKey, want)) { await sub.unsubscribe(); sub = null; }
+  if (!sub) sub = await swReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: want });
+  const r = await postJson('api/push/subscribe', { id: clientId, sub: sub.toJSON() });
+  if (!r.ok) throw new Error('subscribe failed');
+}
+async function disablePush() {
+  const sub = await currentSub();
+  if (sub) { const endpoint = sub.endpoint; await sub.unsubscribe(); try { await postJson('api/push/unsubscribe', { id: clientId, endpoint }); } catch {} }
+}
+function showHelp(title, html) {
+  $('#notifHelpTitle').textContent = title; $('#notifHelpBody').innerHTML = html; $('#notifHelp').hidden = false;
+}
+async function notifClick() {
+  if (!pushKey) { toast('Alerts aren’t available on this server.', 'info'); return; }
+  if (!canPush()) {
+    showHelp('Get “your move” alerts', `<p>iPhone only sends alerts to apps on your Home Screen. It takes a minute:</p>
+      <ol><li>In Safari, tap the <b>Share</b> button.</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li>
+      <li>Open <b>GoTime</b> from your Home Screen.</li><li>Tap <b>“Turn on your move alerts”</b> there and allow notifications.</li></ol>
+      <p>Your games live in Safari until you move them: in the Home Screen app, open <b>Move your games to another device</b> and use a code from Safari.</p>`);
+    return;
+  }
+  if (Notification.permission === 'denied') {
+    showHelp('Alerts are blocked', `<p>Notifications for GoTime were turned off. To fix it, open <b>Settings → Notifications → GoTime</b> and turn on <b>Allow Notifications</b>, then come back here.</p>`);
+    return;
+  }
+  if (Notification.permission === 'granted' && await currentSub()) {
+    await disablePush(); await paintNotifBtn(); toast('Alerts off.', 'info'); return;
+  }
+  const perm = await Notification.requestPermission();   // must be inside the tap
+  if (perm === 'granted') { try { await subscribePush(); toast('Alerts on — we’ll ping you when it’s your move.', 'info', 3500); } catch { toast('Couldn’t turn on alerts. Try again.', 'err'); } }
+  await paintNotifBtn();
+}
+$('#notifBtn').addEventListener('click', notifClick);
+
+/* ───────────────────────── move games to another device ───────────────────────── */
+const xfer = $('#xfer');
+document.querySelectorAll('.overlay [data-close]').forEach((b) => b.addEventListener('click', () => { b.closest('.overlay').hidden = true; }));
+$('#xferBtn').addEventListener('click', () => { $('#xferCode').hidden = true; $('#xferMsg').hidden = true; $('#xferInput').value = ''; xfer.hidden = false; });
+$('#xferMake').addEventListener('click', async () => {
+  const btn = $('#xferMake'); btn.disabled = true;
+  try {
+    const r = await postJson('api/transfer', { id: clientId, name: myName, rooms: games.map((g) => g.room) });
+    const j = await r.json(); if (!r.ok) throw new Error(j.error);
+    $('#xferCodeText').textContent = j.code; $('#xferCode').hidden = false; haptic(8);
+  } catch { xferMsg('Couldn’t make a code. Check your connection and try again.'); }
+  finally { btn.disabled = false; }
+});
+$('#xferInput').addEventListener('input', (e) => { e.target.value = e.target.value.toUpperCase().replace(/[^A-Z0-9-]/g, ''); });
+$('#xferInput').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#xferUse').click(); });
+function xferMsg(t, good) { const m = $('#xferMsg'); m.textContent = t; m.className = good ? 'ok' : 'err'; m.hidden = !t; }
+$('#xferUse').addEventListener('click', async () => {
+  const code = $('#xferInput').value.replace(/[^A-Z0-9]/g, '');
+  if (code.length !== 8) return xferMsg('Codes are 8 letters and numbers, like K7QH-2MPD.');
+  const btn = $('#xferUse'); btn.disabled = true;
+  try {
+    const r = await postJson('api/claim', { code }); const j = await r.json();
+    if (!r.ok) return xferMsg(j.error || 'That code didn’t work.');
+    clientId = j.id; store.set('gt.id', clientId);
+    if (j.name) { myName = j.name; store.set('gt.name', myName); nameEl.value = myName; }
+    for (const room of j.rooms || []) if (!games.some((g) => g.room === room)) games.push({ room, size: 0, phase: 'play', you: 0, turn: 0, moveNumber: 0, touched: Date.now() });
+    saveGames();
+    xferMsg(`Done — you’re ${myName || 'back in'} on this device.`, true);
+    await refreshGames(true);
+    renderGames();
+    if (canPush() && Notification.permission === 'granted') { try { await subscribePush(); } catch {} }
+    setTimeout(() => { xfer.hidden = true; }, 1400);
+  } catch { xferMsg('Couldn’t reach the server. Try again.'); }
+  finally { btn.disabled = false; }
+});
+
+/* ───────────────────────── presence ───────────────────────── */
+// Tell the server when the app is backgrounded, so it sends a push instead of assuming we're looking.
+const presence = () => send({ t: document.visibilityState === 'visible' ? 'here' : 'away' });
+document.addEventListener('visibilitychange', presence);
+addEventListener('pagehide', () => send({ t: 'away' }));
+
 /* ───────────────────────── how to play ───────────────────────── */
 const learn = $('#learn');
 const openLearn = () => { learn.hidden = false; $('.learn-body').scrollTop = 0; };
@@ -828,6 +942,7 @@ $('#learnDone').addEventListener('click', closeLearn);
     if (urlRoom) { codeEl.value = urlRoom; lobbyErr('You’ve been invited to game ' + urlRoom + ' — enter your name and tap Join.'); }
     refreshGames();
   }
+  initPush();
 })();
 
 // Test hook (harmless in production): lets automated tests read state.

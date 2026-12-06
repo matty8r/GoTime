@@ -44,6 +44,13 @@ The app uses relative URLs, so it also runs at `/` under plain `npm start`.
   Resign, rematch (colours swap), or resume if you passed too early.
 - **Chat** – full sheet, quick-reaction chips (😏 🔥 😬 …), and a bubble over the board when a
   message arrives mid-game.
+- **Alerts** – Web Push "your move" / chat / game-over notifications to the Home Screen app (iOS 16.4+).
+  Sent only when you're not looking at that game (the app reports when it's backgrounded). No accounts:
+  each phone has a private ID. Cloudflare build only; needs the `VAPID_PRIVATE_JWK` secret
+  (`wrangler secret put VAPID_PRIVATE_JWK`) and the matching public key in `wrangler.jsonc`.
+  If the key pair is regenerated, phones silently re-subscribe next time the lobby opens.
+- **Move to another device** – one-time 8-character code (10 min, single use) carries your identity and
+  game list to a new phone or from Safari to the Home Screen app (iOS keeps their storage separate).
 - **Feel** – wood board drawn procedurally, glossy stones with shadows, place/capture animations,
   synthesized stone-click sounds, haptic ticks, aim-and-confirm touch input (the ghost floats above
   your finger; tap it again or press Place).
@@ -64,5 +71,6 @@ test/            node:test suites
 
 - On the Node server rooms live in memory (cleared on restart); on Cloudflare they're persisted.
 - `/go/api/new` has no rate limit yet.
+- Push can't be exercised end-to-end from CI (no Apple/Google); tests cover the RFC 8291 vector, a fake push service and the service worker.
 - No undo, handicap stones, timers or move history/replay yet.
 - Seki/dead-stone disputes are settled by the players (by design — it's how friends play).

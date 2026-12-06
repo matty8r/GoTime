@@ -87,3 +87,62 @@ test('resign ends the game; chat is trimmed and broadcast', () => {
   assert.equal(room.result.winner, 1);
   assert.equal(room.phase, 'done');
 });
+
+test('push: opponent is notified only when they are not looking at the game', () => {
+  const { room, a, b } = table();
+  const sent = []; room.notify = (id, p) => sent.push([id, p]);
+  room.handle(a, { t: 'move', x: 2, y: 2 });
+  assert.equal(sent.length, 0, 'Bo is connected and visible: no push');
+  b.away = true; // app backgrounded
+  room.handle(b, { t: 'away' });
+  room.handle(a, { t: 'move', x: 6, y: 6 }); // not Ann's turn -> rejected, no push
+  room.handle(b, { t: 'move', x: 3, y: 3 });
+  room.handle(a, { t: 'move', x: 4, y: 4 });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][0], 'b');
+  assert.match(sent[0][1].title, /Ann played E5/);
+  assert.equal(sent[0][1].room, 'TEST');
+  room.handle(b, { t: 'here' });
+  room.handle(b, { t: 'move', x: 5, y: 5 });
+  room.handle(a, { t: 'away' });
+  room.handle(b, { t: 'move', x: 0, y: 0 }); // not Bo's turn (Ann's) -> rejected
+  assert.equal(sent.length, 1);
+});
+
+test('push: chat pings are rate-limited; presence flips with away/here', () => {
+  const { room, a, b } = table();
+  const sent = []; room.notify = (id, p) => sent.push(p);
+  room.handle(b, { t: 'away' });
+  assert.equal(room.snapshot('a').players[2].online, false);
+  room.handle(a, { t: 'chat', text: 'hello' });
+  room.handle(a, { t: 'chat', text: 'hello again' });
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].title, 'Ann');
+  room.handle(b, { t: 'here' });
+  assert.equal(room.snapshot('a').players[2].online, true);
+});
+
+test('push: creator is told when a friend sits down; resign/pass/score notify the other side', () => {
+  const room = new Room('TEST', 9);
+  const sent = []; room.notify = (id, p) => sent.push([id, p.title]);
+  const a = client('a'); room.join(a, 'Ann'); a.away = true;
+  const b = client('b'); room.join(b, 'Bo');
+  assert.deepEqual(sent[0], ['a', 'Bo joined your game']);
+  room.handle(a, { t: 'away' });
+  room.handle(b, { t: 'move', x: 1, y: 1 }); // rejected: Black to play, and no push
+  room.handle(a, { t: 'move', x: 1, y: 1 });
+  room.handle(b, { t: 'pass' }); // Ann is away
+  room.handle(a, { t: 'pass' });
+  assert.ok(sent.some(([id, t]) => id === 'a' && /Bo passed/.test(t)));
+  room.handle(b, { t: 'resign' });
+  assert.ok(sent.some(([id, t]) => id === 'a' && /Bo resigned/.test(t)));
+});
+
+test('rooms survive serialization', () => {
+  const { room, a, b } = table();
+  room.handle(a, { t: 'move', x: 4, y: 4 });
+  const copy = Room.deserialize(JSON.parse(JSON.stringify(room.serialize())));
+  assert.equal(copy.game.board[4 * 9 + 4], 1);
+  assert.equal(copy.game.turn, 2);
+  assert.ok(copy.game.seen.size >= 2);
+});

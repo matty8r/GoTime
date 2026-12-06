@@ -4,3 +4,4 @@ node_modules
 public/go.js
 worker/assets.generated.js
 .wrangler
+.dev.vars

@@ -15,7 +15,36 @@ const MIME = {
   '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
 };
 
+// One-time device-transfer codes (in memory; the Cloudflare build keeps them in a Durable Object).
+const transfers = new Map();
+const XFER_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function readBody(req, cb) {
+  let body = '';
+  req.on('data', (c) => { body += c; if (body.length > 4096) req.destroy(); });
+  req.on('end', () => { let j = {}; try { j = JSON.parse(body); } catch {} cb(j); });
+}
+const sendJson = (res, o, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
+
 function serve(req, res) {
+  const pth = new URL(req.url, 'http://x').pathname;
+  if (pth === '/api/push/key') return sendJson(res, { key: null }); // push is a Cloudflare-only feature
+  if (req.method === 'POST' && pth === '/api/transfer') {
+    return readBody(req, (b) => {
+      if (typeof b.id !== 'string' || b.id.length < 8) return sendJson(res, { error: 'bad id' }, 400);
+      let code = ''; for (let i = 0; i < 8; i++) code += XFER_ALPHABET[Math.floor(Math.random() * XFER_ALPHABET.length)];
+      transfers.set(code, { id: b.id, name: String(b.name || '').slice(0, 16), rooms: (Array.isArray(b.rooms) ? b.rooms : []).slice(0, 30), exp: Date.now() + 600000 });
+      sendJson(res, { code: code.slice(0, 4) + '-' + code.slice(4), expiresInMinutes: 10 });
+    });
+  }
+  if (req.method === 'POST' && pth === '/api/claim') {
+    return readBody(req, (b) => {
+      const code = normCode(b.code), t = transfers.get(code);
+      transfers.delete(code);
+      if (!t || t.exp < Date.now()) return sendJson(res, { error: 'That code is wrong or has expired.' }, 404);
+      sendJson(res, { id: t.id, name: t.name, rooms: t.rooms });
+    });
+  }
   if (req.method === 'POST' && new URL(req.url, 'http://x').pathname === '/api/new') {
     let body = '';
     req.on('data', (c) => { body += c; if (body.length > 1024) req.destroy(); });

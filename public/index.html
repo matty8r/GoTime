@@ -54,7 +54,11 @@
       </div>
       <p id="lobbyErr" class="err" hidden></p>
     </div>
-    <button id="learnBtn" class="linkbtn" type="button">New to Go? Read the 60-second guide →</button>
+    <div class="lobby-links">
+      <button id="notifBtn" class="linkbtn" type="button" hidden>🔔 Turn on “your move” alerts</button>
+      <button id="xferBtn" class="linkbtn" type="button">Move your games to another device</button>
+      <button id="learnBtn" class="linkbtn" type="button">New to Go? Read the 60-second guide →</button>
+    </div>
     <p class="fine">Tip: in Safari, tap Share → <b>Add to Home Screen</b> for full-screen play.</p>
   </section>
 
@@ -91,6 +95,7 @@
 
     <div id="menu" hidden>
       <button data-act="invite" type="button">Invite a friend</button>
+      <button data-act="notif" type="button">Alerts…</button>
       <button data-act="learn" type="button">How to play</button>
       <button data-act="sound" type="button">Sound: on</button>
       <button data-act="resign" type="button" class="danger">Resign</button>
@@ -128,7 +133,7 @@
 
 
   <!-- ───────── How to play ───────── -->
-  <section id="learn" hidden aria-label="How to play Go">
+  <section id="learn" class="overlay" hidden aria-label="How to play Go">
     <div class="learn-head"><b>How to play Go</b><button id="learnClose" class="x" type="button" aria-label="Close">✕</button></div>
     <div class="learn-body">
       <p class="lede"><b>The goal:</b> by the end, control more of the board than your opponent.</p>
@@ -170,6 +175,33 @@
       </ul>
       <button id="learnDone" class="btn primary big" type="button">Got it</button>
     </div>
+  </section>
+
+
+  <!-- ───────── Move to another device ───────── -->
+  <section id="xfer" class="overlay" hidden aria-label="Move your games">
+    <div class="learn-head"><b>Move to another device</b><button class="x" data-close type="button" aria-label="Close">✕</button></div>
+    <div class="learn-body">
+      <p>Your games live on this phone. To use them somewhere else — a new phone, or the Home Screen app instead of Safari — make a one-time code here and enter it there.</p>
+      <h3>Send from this device</h3>
+      <button id="xferMake" class="btn primary big" type="button">Make a code</button>
+      <div id="xferCode" hidden>
+        <div class="bigcode" id="xferCodeText"></div>
+        <p class="fine">Works once, for 10 minutes. Enter it on your other device under “Move your games”.</p>
+      </div>
+      <h3>Bring games to this device</h3>
+      <div class="join-row">
+        <input id="xferInput" type="text" maxlength="9" placeholder="CODE" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        <button id="xferUse" class="btn" type="button">Use code</button>
+      </div>
+      <p id="xferMsg" class="err" hidden></p>
+    </div>
+  </section>
+
+  <!-- ───────── Alerts help ───────── -->
+  <section id="notifHelp" class="overlay" hidden aria-label="Alerts">
+    <div class="learn-head"><b id="notifHelpTitle">Get “your move” alerts</b><button class="x" data-close type="button" aria-label="Close">✕</button></div>
+    <div class="learn-body" id="notifHelpBody"></div>
   </section>
 
   <div id="conn" hidden>Reconnecting…</div>
