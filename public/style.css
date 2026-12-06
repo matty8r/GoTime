@@ -112,12 +112,6 @@ input[type=text]:focus { border-color: rgba(232,180,90,.7); }
 #toast.bot { top: auto; bottom: 2px; transform: translateY(8px); }
 #toast.show { opacity: 1; transform: none; }
 #toast.info { background: rgba(20, 32, 18, .94); color: #d8f3cf; border-color: rgba(120,210,110,.5); }
-#bubble {
-  position: absolute; left: 8px; right: 8px; bottom: 2px; z-index: 5; padding: 9px 13px; border-radius: 16px; font-size: 15px;
-  background: rgba(20,17,13,.92); border: 1px solid rgba(232,180,90,.5); box-shadow: 0 8px 22px rgba(0,0,0,.5);
-  animation: pop .22s ease-out;
-}
-#bubble b { color: var(--accent); margin-right: 6px; }
 @keyframes pop { from { transform: translateY(-8px) scale(.97); opacity: 0; } }
 
 #status { text-align: center; min-height: 22px; font-size: 15px; font-weight: 600; color: var(--ink); }
@@ -237,3 +231,18 @@ input[type=text]:focus { border-color: rgba(232,180,90,.7); }
 #botOpts { display: flex; flex-direction: column; gap: 14px; }
 #botOpts[hidden] { display: none; }
 .seg button[hidden] { display: none; }
+
+/* chat strip: the latest message and a quick reply, right under the board */
+#strip { display: flex; flex-direction: column; gap: 6px; flex: none; }
+#stripMsg { position: relative; display: block; width: 100%; text-align: left; font: inherit; font-size: 14px; line-height: 1.3; color: var(--ink); background: rgba(255,255,255,.06); border: 1px solid var(--line); border-radius: 14px; padding: 7px 12px; min-height: 34px;
+  overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+#stripMsg .sf { color: var(--accent); margin-right: 6px; }
+#stripMsg.empty .st { color: var(--muted); }
+#stripMsg.mine .sf { color: var(--muted); }
+#stripMsg.fresh { animation: stripflash 1.2s ease-out; }
+@keyframes stripflash { from { background: rgba(232,180,90,.35); border-color: rgba(232,180,90,.8); } }
+#stripForm { display: flex; gap: 8px; }
+#stripInput { flex: 1; min-width: 0; font: inherit; font-size: 16px; color: var(--ink); background: rgba(0,0,0,.28); border: 1px solid var(--line); border-radius: 14px; padding: 9px 12px; outline: none; }
+#stripInput:focus { border-color: rgba(232,180,90,.75); }
+#stripForm .send { flex: none; width: 44px; border-radius: 14px; border: 1px solid rgba(232,180,90,.6); background: rgba(232,180,90,.18); color: var(--accent); font: inherit; font-size: 20px; font-weight: 700; }
+#stripForm .send:active { background: rgba(232,180,90,.4); }

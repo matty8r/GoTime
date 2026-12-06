@@ -93,7 +93,6 @@
         <canvas id="board"></canvas>
       </div>
       <div id="toast" role="status" aria-live="polite"></div>
-      <div id="bubble" hidden></div>
     </div>
 
     <div class="player me" id="pBot">
@@ -103,6 +102,14 @@
     </div>
 
     <div id="statusRow"><div id="status"></div><button id="resignLink" class="rlink" type="button" hidden>Resign</button></div>
+
+    <div id="strip">
+      <button id="stripMsg" type="button" aria-label="Open chat"><b class="sf"></b><span class="st"></span></button>
+      <form id="stripForm" autocomplete="off">
+        <input id="stripInput" type="text" maxlength="300" placeholder="Reply…" enterkeyhint="send" autocomplete="off" aria-label="Reply">
+        <button type="submit" class="send" aria-label="Send">↑</button>
+      </form>
+    </div>
 
     <nav id="actions">
       <button id="chatBtn" class="btn" type="button"><span>Chat</span><em id="badge" hidden>0</em></button>

@@ -103,7 +103,7 @@ document.addEventListener('visibilitychange', () => {
 function onMsg(m) {
   switch (m.t) {
     case 'state': onState(m); break;
-    case 'chatlog': msgs.innerHTML = ''; unread = 0; m.msgs.forEach((x) => addChat(x, true)); updateBadge(); break;
+    case 'chatlog': msgs.innerHTML = ''; unread = 0; resetStrip(); m.msgs.forEach((x) => addChat(x, true)); updateBadge(); break;
     case 'chat': addChat(m.msg); break;
     case 'illegal': onIllegal(m); break;
     case 'error':
@@ -819,7 +819,7 @@ async function invite() {
 
 /* ───────────────────────── chat ───────────────────────── */
 const msgsEl = $('#msgs'), msgs = msgsEl, sheet = $('#sheet'), badge = $('#badge');
-let unread = 0, bubbleTimer = 0;
+let unread = 0;
 const EMOJI_ONLY = /^(?:\p{Extended_Pictographic}|️|‍){1,6}$/u;
 
 function addChat(m, silent) {
@@ -835,19 +835,32 @@ function addChat(m, silent) {
   const nearBottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 80;
   msgsEl.appendChild(el);
   if (nearBottom || silent) msgsEl.scrollTop = msgsEl.scrollHeight;
+  if (!m.system) showInStrip(m, mine, silent);
   if (silent || m.system || mine) return;
   blip(); haptic(6);
-  if (sheet.hidden) {
-    unread++; updateBadge();
-    const b = $('#bubble'); b.textContent = '';
-    const n = document.createElement('b'); n.textContent = m.from; b.append(n, document.createTextNode(m.text));
-    b.hidden = false; clearTimeout(bubbleTimer); bubbleTimer = setTimeout(() => { b.hidden = true; }, 4500);
-  }
+  if (sheet.hidden) { unread++; updateBadge(); }
+}
+// The latest message stays visible under the board so you can read and answer without opening chat.
+function showInStrip(m, mine, silent) {
+  const b = $('#stripMsg');
+  b.className = mine ? 'mine' : '';
+  $('.sf', b).textContent = mine ? 'You' : m.from;
+  $('.st', b).textContent = m.text;
+  if (!silent && !mine) { void b.offsetWidth; b.classList.add('fresh'); }
+}
+function resetStrip() {
+  const b = $('#stripMsg'); b.className = 'empty'; $('.sf', b).textContent = ''; $('.st', b).textContent = 'No messages yet — talk some smack'
 }
 function updateBadge() { badge.hidden = unread === 0; badge.textContent = unread > 9 ? '9+' : unread; }
-$('#bubble').addEventListener('click', openChat);
+$('#stripMsg').addEventListener('click', openChat);
+$('#stripForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const i = $('#stripInput'), text = i.value.trim(); if (!text) return;
+  send({ t: 'chat', text, name: myName }); i.value = ''; haptic(6); i.blur(); window.scrollTo(0, 0);
+});
+$('#stripInput').addEventListener('blur', () => setTimeout(() => window.scrollTo(0, 0), 50));
 function openChat() {
-  sheet.hidden = false; unread = 0; updateBadge(); $('#bubble').hidden = true; fitSheet();
+  sheet.hidden = false; unread = 0; updateBadge(); fitSheet();
   requestAnimationFrame(() => { msgsEl.scrollTop = msgsEl.scrollHeight; });
 }
 function closeChat() { sheet.hidden = true; $('#chatInput').blur(); }
