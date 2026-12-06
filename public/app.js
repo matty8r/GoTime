@@ -898,8 +898,7 @@ async function paintNotifBtn() {
   const b = $('#notifBtn');
   if (!pushKey) { b.hidden = true; return; }
   if (!canPush()) {
-    b.hidden = !(isIOS && !standalone);                   // iPhone Safari tab: explain how to install
-    b.textContent = '🔔 Get “your move” alerts'; return;
+    b.hidden = true; return;                              // e.g. an iPhone browser tab: no push there, so don't offer it
   }
   b.hidden = false;
   if (Notification.permission === 'denied') b.textContent = '🔔 Alerts are blocked — how to fix';
