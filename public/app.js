@@ -107,7 +107,8 @@ function onMsg(m) {
     case 'illegal': onIllegal(m); break;
     case 'error':
       if (m.fatal) {
-        intent = null; S = null; closeSocket(); store.del('gt.room');
+        if (intent && intent.room) forgetGame(intent.room);
+        intent = null; S = null; closeSocket();
         showScreen('lobby'); lobbyErr(m.message);
       } else toast(m.message);
       break;
@@ -116,7 +117,10 @@ function onMsg(m) {
 
 /* ───────────────────────── screens / lobby ───────────────────────── */
 const lobby = $('#lobby'), gameEl = $('#game');
-function showScreen(which) { lobby.hidden = which !== 'lobby'; gameEl.hidden = which !== 'game'; if (which === 'game') layout(); }
+function showScreen(which) {
+  lobby.hidden = which !== 'lobby'; gameEl.hidden = which !== 'game';
+  if (which === 'game') layout(); else refreshGames();
+}
 function lobbyErr(t) { const e = $('#lobbyErr'); e.textContent = t || ''; e.hidden = !t; }
 
 let pickedSize = Number(store.get('gt.size', '19'));
@@ -154,6 +158,77 @@ codeEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') doJoin(); });
 nameEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') nameEl.blur(); });
 codeEl.addEventListener('input', () => { codeEl.value = codeEl.value.toUpperCase().replace(/[^A-Z]/g, ''); });
 
+/* ───────────────────────── your games ───────────────────────── */
+// This phone remembers the games it has joined; the server supplies current status.
+let games = [];
+try { games = JSON.parse(store.get('gt.games', '[]')) || []; } catch {}
+const saveGames = () => store.set('gt.games', JSON.stringify(games.slice(0, 30)));
+function upsertGame(sum) {
+  const i = games.findIndex((g) => g.room === sum.room);
+  if (i >= 0) games[i] = { ...games[i], ...sum }; else games.unshift(sum);
+  saveGames();
+}
+function forgetGame(room) { games = games.filter((g) => g.room !== room); saveGames(); renderGames(); }
+function rememberGame(s) {
+  const opp = s.you ? s.players[Go.opp(s.you)] : null;
+  upsertGame({
+    room: s.room, size: s.size, phase: s.phase, you: s.you, turn: s.turn, moveNumber: s.moveNumber,
+    opponent: opp ? opp.name : null, winner: s.result ? s.result.winner : 0, touched: Date.now(),
+  });
+}
+function ago(ts) {
+  const m = Math.max(0, Math.round((Date.now() - ts) / 60000));
+  if (m < 1) return 'just now'; if (m < 60) return m + 'm ago';
+  const h = Math.round(m / 60); if (h < 24) return h + 'h ago';
+  return Math.round(h / 24) + 'd ago';
+}
+function gameStatus(g) {
+  if (g.phase === 'waiting') return ['Waiting', ''];
+  if (!g.you) return [g.phase === 'done' ? 'Finished' : 'Watching', ''];
+  if (g.phase === 'done') return g.winner === g.you ? ['You won', 'win'] : ['You lost', 'lose'];
+  if (g.phase === 'scoring') return ['Scoring', 'go'];
+  return g.turn === g.you ? ['Your move', 'go'] : ['Their move', ''];
+}
+const rank = (g) => (g.phase === 'done' ? 2 : gameStatus(g)[1] === 'go' ? 0 : 1);
+function renderGames() {
+  const list = $('#gameList'); list.textContent = '';
+  const sorted = [...games].sort((a, b) => rank(a) - rank(b) || (b.touched || 0) - (a.touched || 0));
+  $('#games').hidden = sorted.length === 0;
+  for (const g of sorted) {
+    const [label, kind] = gameStatus(g);
+    const li = document.createElement('li'); li.className = 'g' + (kind === 'go' ? ' mine' : '');
+    const chip = document.createElement('i'); chip.className = 'chip c' + (g.you || 0);
+    const info = document.createElement('button'); info.className = 'gi'; info.type = 'button';
+    const t = document.createElement('span'); t.className = 'gt';
+    t.textContent = g.opponent ? 'vs ' + g.opponent : g.you ? 'Waiting for a friend' : (g.players && (g.players[1] || g.players[2])) || 'Game ' + g.room;
+    const sub = document.createElement('span'); sub.className = 'gs';
+    sub.textContent = `${g.size}×${g.size} · ${g.moveNumber === 1 ? "1 move" : (g.moveNumber || 0) + " moves"} · ${ago(g.touched || Date.now())}`;
+    info.append(t, sub);
+    info.addEventListener('click', () => { haptic(6); if (!myName) { lobbyErr('Enter your name first.'); nameEl.focus(); return; } enterRoom(g.room); });
+    const pill = document.createElement('span'); pill.className = 'pill ' + kind; pill.textContent = label;
+    const rm = document.createElement('button'); rm.className = 'rm'; rm.type = 'button'; rm.setAttribute('aria-label', 'Remove from list'); rm.textContent = '✕';
+    rm.addEventListener('click', () => { if (confirm('Remove this game from your list? You can rejoin later with code ' + g.room + '.')) forgetGame(g.room); });
+    li.append(chip, info, pill, rm); list.appendChild(li);
+  }
+}
+let refreshing = false;
+async function refreshGames() {
+  renderGames();
+  if (!games.length || refreshing) return;
+  refreshing = true;
+  try {
+    const r = await fetch('api/games', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: clientId, rooms: games.map((g) => g.room) }) });
+    if (!r.ok) return;
+    const { games: fresh, missing } = await r.json();
+    for (const f of fresh) upsertGame(f);
+    games = games.filter((g) => !(missing || []).includes(g.room));
+    saveGames();
+  } catch {} finally { refreshing = false; }
+  if (!lobby.hidden) renderGames();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && !lobby.hidden) refreshGames(); });
+
 /* ───────────────────────── game state ───────────────────────── */
 let sel = null;            // {x,y} ghost stone awaiting confirmation
 let selErr = null;         // rules verdict for sel
@@ -177,7 +252,7 @@ function onState(s) {
   const fresh = !old || old.room !== s.room;
   S = s; gameLike = null; pending = false;
   intent = { room: s.room };
-  store.set('gt.room', s.room);
+  rememberGame(s);
 
   if (fresh) {
     history.replaceState(null, '', '?r=' + s.room);
@@ -663,9 +738,8 @@ menu.addEventListener('click', (e) => {
     case 'learn': openLearn(); break;
     case 'sound': soundOn = !soundOn; store.set('gt.sound', soundOn ? '1' : '0'); clack(); ui(); break;
     case 'resign': if (confirm('Resign this game?')) send({ t: 'resign' }); break;
-    case 'leave':
-      if (!confirm('Leave this game? You can rejoin with the code ' + S.room + '.')) break;
-      intent = null; S = null; closeSocket(); store.del('gt.room'); history.replaceState(null, '', location.pathname);
+    case 'leave': // back to the lobby; your seat is kept, the game stays in "Your games"
+      intent = null; S = null; closeSocket(); history.replaceState(null, '', location.pathname);
       codeEl.value = ''; showScreen('lobby');
       break;
   }
@@ -749,10 +823,11 @@ $('#learnDone').addEventListener('click', closeLearn);
 (function boot() {
   const qs = new URLSearchParams(location.search);
   const urlRoom = (qs.get('r') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
-  const savedRoom = store.get('gt.room', '');
-  const room = urlRoom || savedRoom;
-  if (room && myName) enterRoom(room);
-  else if (urlRoom) { codeEl.value = urlRoom; lobbyErr('You’ve been invited to game ' + urlRoom + ' — enter your name and tap Join.'); }
+  if (urlRoom && myName) enterRoom(urlRoom);
+  else {
+    if (urlRoom) { codeEl.value = urlRoom; lobbyErr('You’ve been invited to game ' + urlRoom + ' — enter your name and tap Join.'); }
+    refreshGames();
+  }
 })();
 
 // Test hook (harmless in production): lets automated tests read state.

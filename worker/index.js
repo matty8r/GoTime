@@ -45,6 +45,18 @@ export default {
       return json({ error: 'Could not allocate a game code, try again.' }, 503);
     }
 
+    if (sub === '/api/games') {
+      if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      let id = '', codes = [];
+      try { const b = await req.json(); id = String(b.id || '').slice(0, 64); codes = Array.isArray(b.rooms) ? b.rooms.slice(0, 30) : []; } catch {}
+      codes = [...new Set(codes.map((c) => String(c).toUpperCase()).filter((c) => CODE_RE.test(c)))];
+      const results = await Promise.all(codes.map(async (code) => {
+        const r = await stubFor(env, code).fetch(`https://room/summary?id=${encodeURIComponent(id)}`);
+        return r.ok ? await r.json() : code;
+      }));
+      return json({ games: results.filter((r) => typeof r === 'object'), missing: results.filter((r) => typeof r === 'string') });
+    }
+
     // Static UI, embedded in the script. "/go/" -> "/index.html".
     const a = ASSETS[sub === '/' ? '/index.html' : sub];
     if (!a) return new Response('Not found', { status: 404 });
@@ -72,6 +84,10 @@ export class GoRoom {
       this.room = new Room(url.searchParams.get('code'), Number(url.searchParams.get('size')));
       await this.save();
       return new Response('ok');
+    }
+    if (url.pathname === '/summary') {
+      if (!this.room) return new Response('none', { status: 404 });
+      return new Response(JSON.stringify(this.room.summary(url.searchParams.get('id') || '')), { headers: { 'Content-Type': 'application/json' } });
     }
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
     const { 0: client, 1: server } = new WebSocketPair();

@@ -27,6 +27,19 @@ function serve(req, res) {
     });
     return;
   }
+  if (req.method === 'POST' && new URL(req.url, 'http://x').pathname === '/api/games') {
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > 4096) req.destroy(); });
+    req.on('end', () => {
+      let id = '', codes = [];
+      try { const b = JSON.parse(body); id = String(b.id || ''); codes = Array.isArray(b.rooms) ? b.rooms.slice(0, 30) : []; } catch {}
+      const games = [], missing = [];
+      for (const c of codes) { const r = rooms.get(c); if (r) games.push(r.summary(id)); else missing.push(c); }
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ games, missing }));
+    });
+    return;
+  }
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p === '/') p = '/index.html';
   // The rules engine is shared with the browser, so serve it from /go.js.
