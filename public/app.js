@@ -208,7 +208,7 @@ function renderGames() {
     info.addEventListener('click', () => { haptic(6); if (!myName) { lobbyErr('Enter your name first.'); nameEl.focus(); return; } enterRoom(g.room); });
     const pill = document.createElement('span'); pill.className = 'pill ' + kind; pill.textContent = label;
     const rm = document.createElement('button'); rm.className = 'rm'; rm.type = 'button'; rm.setAttribute('aria-label', 'Remove from list'); rm.textContent = '✕';
-    rm.addEventListener('click', () => { if (confirm('Remove this game from your list? You can rejoin later with code ' + g.room + '.')) forgetGame(g.room); });
+    rm.addEventListener('click', async () => { if (await askConfirm({ title: 'Remove this game?', body: 'It leaves your list. You can rejoin later with code ' + g.room + '.', ok: 'Remove', danger: true })) forgetGame(g.room); });
     li.append(chip, info, pill, rm); list.appendChild(li);
   }
 }
@@ -688,8 +688,8 @@ function ui() {
   L.textContent = leftTxt; L.disabled = !leftOn;
   M.textContent = mainTxt; M.disabled = !mainOn;
 
-  const resign = $('#menu [data-act=resign]');
-  resign.hidden = !(me() && (S.phase === 'play' || S.phase === 'scoring'));
+  const canResign = !!(me() && (S.phase === 'play' || S.phase === 'scoring'));
+  $('#menu [data-act=resign]').hidden = !canResign; $('#resignLink').hidden = !canResign;
   $('#menu [data-act=sound]').textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
 
   // result overlay
@@ -713,6 +713,25 @@ function fillResult() {
   const voted = S.rematch.includes(me());
   const b = $('#rematchBtn'); b.textContent = voted ? 'Waiting for opponent…' : 'Rematch (swap colours)'; b.disabled = !me() || voted;
 }
+
+/* ───────────────────────── in-app confirm ───────────────────────── */
+function askConfirm({ title, body, ok, danger }) {
+  return new Promise((resolve) => {
+    $('#cTitle').textContent = title; $('#cBody').textContent = body || '';
+    const okb = $('#cOk'), no = $('#cNo'), box = $('#confirm');
+    okb.textContent = ok; okb.className = 'btn big ' + (danger ? 'danger' : 'primary');
+    box.hidden = false;
+    const done = (v) => { box.hidden = true; okb.onclick = no.onclick = box.onclick = null; resolve(v); };
+    okb.onclick = () => done(true); no.onclick = () => done(false);
+    box.onclick = (e) => { if (e.target === box) done(false); };
+  });
+}
+async function resign() {
+  const live = S && me() && (S.phase === 'play' || S.phase === 'scoring');
+  if (!live) return;
+  if (await askConfirm({ title: 'Resign this game?', body: `${nameOf(Go.opp(me()))} will win. You can start a rematch afterwards.`, ok: 'Resign', danger: true })) { send({ t: 'resign' }); haptic(12); }
+}
+$('#resignLink').addEventListener('click', resign);
 
 /* ───────────────────────── buttons ───────────────────────── */
 $('#leftBtn').addEventListener('click', () => {
@@ -739,7 +758,7 @@ menu.addEventListener('click', (e) => {
     case 'learn': openLearn(); break;
     case 'notif': notifClick(); break;
     case 'sound': soundOn = !soundOn; store.set('gt.sound', soundOn ? '1' : '0'); clack(); ui(); break;
-    case 'resign': if (confirm('Resign this game?')) send({ t: 'resign' }); break;
+    case 'resign': resign(); break;
     case 'leave': // back to the lobby; your seat is kept, the game stays in "Your games"
       intent = null; S = null; closeSocket(); history.replaceState(null, '', location.pathname);
       codeEl.value = ''; showScreen('lobby');

@@ -84,7 +84,7 @@
       <div class="caps"><span class="capn">0</span><small>captured</small></div>
     </div>
 
-    <div id="status"></div>
+    <div id="statusRow"><div id="status"></div><button id="resignLink" class="rlink" type="button" hidden>Resign</button></div>
 
     <nav id="actions">
       <button id="chatBtn" class="btn" type="button"><span>Chat</span><em id="badge" hidden>0</em></button>
@@ -203,6 +203,16 @@
     <div class="learn-head"><b id="notifHelpTitle">Get “your move” alerts</b><button class="x" data-close type="button" aria-label="Close">✕</button></div>
     <div class="learn-body" id="notifHelpBody"></div>
   </section>
+
+  <!-- ───────── Confirm ───────── -->
+  <div id="confirm" hidden role="dialog" aria-modal="true">
+    <div class="result-card">
+      <h2 id="cTitle"></h2>
+      <p id="cBody"></p>
+      <button id="cOk" class="btn big" type="button"></button>
+      <button id="cNo" class="btn" type="button">Cancel</button>
+    </div>
+  </div>
 
   <div id="conn" hidden>Reconnecting…</div>
   <label id="haptic" aria-hidden="true"><input type="checkbox" switch></label>

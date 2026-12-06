@@ -221,3 +221,12 @@ input[type=text]:focus { border-color: rgba(232,180,90,.7); }
 .learn-body .err { text-align: left; margin-top: 8px; }
 .learn-body .ok { color: #aef0b5; }
 .learn-body .join-row .btn { min-width: 118px; white-space: nowrap; }
+
+/* ── resign + in-app confirm ── */
+#statusRow { position: relative; min-height: 22px; }
+#statusRow #status { padding: 0 66px; }
+.rlink { position: absolute; right: 0; top: 50%; transform: translateY(-50%); font: inherit; font-size: 13px; font-weight: 700; color: var(--danger); background: rgba(255,122,102,.10); border: 1px solid rgba(255,122,102,.35); border-radius: 12px; padding: 6px 11px; }
+.rlink:active { background: rgba(255,122,102,.25); }
+#confirm { position: fixed; inset: 0; z-index: 90; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(10,8,5,.72); backdrop-filter: blur(6px); animation: fade .2s; }
+#confirm h2 { margin: 0; font-size: 24px; }
+.btn.danger { color: #2a0a05; background: linear-gradient(180deg, #ffab9c 0%, #f1705b 55%, #d9503b 100%); box-shadow: 0 1px 0 rgba(255,255,255,.5) inset, 0 -2px 0 rgba(120,20,0,.35) inset, 0 6px 14px rgba(0,0,0,.4); }
