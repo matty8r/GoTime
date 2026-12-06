@@ -49,6 +49,7 @@
       </div>
       <p id="lobbyErr" class="err" hidden></p>
     </div>
+    <button id="learnBtn" class="linkbtn" type="button">New to Go? Read the 60-second guide →</button>
     <p class="fine">Tip: in Safari, tap Share → <b>Add to Home Screen</b> for full-screen play.</p>
   </section>
 
@@ -85,6 +86,7 @@
 
     <div id="menu" hidden>
       <button data-act="invite" type="button">Invite a friend</button>
+      <button data-act="learn" type="button">How to play</button>
       <button data-act="sound" type="button">Sound: on</button>
       <button data-act="resign" type="button" class="danger">Resign</button>
       <button data-act="leave" type="button">Leave game</button>
@@ -116,6 +118,52 @@
         <input id="chatInput" type="text" maxlength="300" placeholder="Say something…" enterkeyhint="send" autocomplete="off">
         <button class="btn primary" type="submit">Send</button>
       </form>
+    </div>
+  </section>
+
+
+  <!-- ───────── How to play ───────── -->
+  <section id="learn" hidden aria-label="How to play Go">
+    <div class="learn-head"><b>How to play Go</b><button id="learnClose" class="x" type="button" aria-label="Close">✕</button></div>
+    <div class="learn-body">
+      <p class="lede"><b>The goal:</b> by the end, control more of the board than your opponent.</p>
+
+      <h3>1 · Taking turns</h3>
+      <p>Black goes first, then you alternate. Place a stone on any empty <b>intersection</b> (where the lines cross — not inside the squares). Stones never move once placed. You can also <b>pass</b>.</p>
+
+      <h3>2 · Capturing</h3>
+      <p>A stone’s <b>liberties</b> are the empty points right next to it. Stones of the same color that touch form a group and share liberties. Take away every liberty and the stones are captured and removed.</p>
+      <figure>
+        <svg viewBox="0 0 150 150" width="150" height="150" role="img" aria-label="A white stone with black stones on three sides and one empty liberty below it">
+          <rect width="150" height="150" rx="14" fill="#dcaa5f"/>
+          <g stroke="#2d1a08" stroke-opacity=".7" stroke-width="1.2"><path d="M15 15V135M45 15V135M75 15V135M105 15V135M135 15V135M15 15H135M15 45H135M15 75H135M15 105H135M15 135H135"/></g>
+          <circle cx="75" cy="105" r="9" fill="none" stroke="#c0392b" stroke-width="3" stroke-dasharray="4 3"/>
+          <circle cx="45" cy="75" r="13" fill="#161616"/><circle cx="75" cy="45" r="13" fill="#161616"/><circle cx="105" cy="75" r="13" fill="#161616"/>
+          <circle cx="75" cy="75" r="13" fill="#f4f1e8" stroke="#b3aea0"/>
+        </svg>
+        <figcaption>White has one liberty left (the dashed red ring). If Black plays there, White is captured.</figcaption>
+      </figure>
+
+      <h3>3 · Two things you can’t do</h3>
+      <ul>
+        <li><b>Suicide.</b> You can’t place a stone that would have no liberties — unless it captures something.</li>
+        <li><b>Ko.</b> You can’t make a move that recreates an earlier board position. In practice: if you just captured one stone, your opponent can’t instantly capture back — they must play elsewhere first, then may retake.</li>
+      </ul>
+      <p>GoTime checks both as you aim and tells you why.</p>
+
+      <h3>4 · Ending &amp; scoring</h3>
+      <p>When neither side can gain more, pass. Two passes in a row end the game. Together you tap any stones that are clearly dead, then both accept. Your score is your <b>stones plus the empty points you surround</b>. White adds <b>komi</b> (7.5, or 6.5 on 9×9) to make up for Black moving first.</p>
+
+      <h3>5 · Playing on your phone</h3>
+      <p>Touch the board to aim — a ghost stone floats just above your finger. Slide to adjust, lift, then tap it again (or press <b>Place</b>). A red ✕ means the move isn’t legal. <b>New? Try a 9×9 board</b> — games are quick.</p>
+
+      <h3>Learn more</h3>
+      <ul class="links">
+        <li><a href="https://playgo.to/iwtg/en/" target="_blank" rel="noopener">The Interactive Way to Go</a><span>Free, hands-on tutorial with puzzles</span></li>
+        <li><a href="https://senseis.xmp.net/?RulesOfGoIntroductory" target="_blank" rel="noopener">Sensei’s Library: Rules of Go</a><span>A clear intro, with deeper pages on every rule</span></li>
+        <li><a href="https://en.wikipedia.org/wiki/Rules_of_Go" target="_blank" rel="noopener">Wikipedia: Rules of Go</a><span>The full picture, including rule-set differences</span></li>
+      </ul>
+      <button id="learnDone" class="btn primary big" type="button">Got it</button>
     </div>
   </section>
 

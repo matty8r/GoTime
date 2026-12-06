@@ -169,3 +169,24 @@ input[type=text]:focus { border-color: rgba(232,180,90,.7); }
 
 @media (max-height: 700px) { .player { min-height: 50px; padding: 5px 12px; } .chip { width: 26px; height: 26px; } .btn { min-height: 46px; } }
 @media (min-width: 600px) { #app { max-width: 520px; margin: 0 auto; } }
+
+/* ── how to play ── */
+.linkbtn { appearance: none; border: 0; background: none; font: inherit; font-weight: 600; color: var(--accent); padding: 8px; text-align: center; }
+.linkbtn:active { opacity: .6; }
+#learn { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: linear-gradient(180deg, #211a11, #14110d); padding: calc(var(--sat) + 8px) 0 0; animation: rise .28s cubic-bezier(.2,.9,.25,1); }
+.learn-head { display: flex; align-items: center; padding: 4px 18px 10px; }
+.learn-head b { font-size: 22px; }
+.learn-body { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 0 18px calc(var(--sab) + 28px); max-width: 520px; width: 100%; margin: 0 auto; -webkit-user-select: text; user-select: text; }
+.learn-body p, .learn-body li { color: #e6dcc8; font-size: 16.5px; line-height: 1.45; margin: 0 0 10px; }
+.learn-body .lede { font-size: 18px; color: var(--ink); }
+.learn-body h3 { margin: 22px 0 6px; font-size: 14px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); }
+.learn-body ul { padding-left: 20px; margin: 0 0 10px; }
+.learn-body figure { margin: 4px 0 14px; text-align: center; }
+.learn-body figure svg { border-radius: 14px; box-shadow: 0 10px 24px rgba(0,0,0,.5); }
+.learn-body figcaption { margin-top: 8px; color: var(--muted); font-size: 14px; }
+.learn-body .links { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.learn-body .links li { margin: 0; }
+.learn-body .links a { display: block; padding: 12px 14px 2px; border-radius: 14px 14px 0 0; background: var(--card); border: 1px solid var(--line); border-bottom: 0; color: var(--ink); font-weight: 700; text-decoration: none; }
+.learn-body .links a::after { content: " ↗"; color: var(--accent); }
+.learn-body .links span { display: block; padding: 0 14px 12px; border-radius: 0 0 14px 14px; background: var(--card); border: 1px solid var(--line); border-top: 0; color: var(--muted); font-size: 14px; }
+#learnDone { margin-top: 18px; }

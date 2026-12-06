@@ -660,6 +660,7 @@ menu.addEventListener('click', (e) => {
   menu.hidden = true;
   switch (b.dataset.act) {
     case 'invite': invite(); break;
+    case 'learn': openLearn(); break;
     case 'sound': soundOn = !soundOn; store.set('gt.sound', soundOn ? '1' : '0'); clack(); ui(); break;
     case 'resign': if (confirm('Resign this game?')) send({ t: 'resign' }); break;
     case 'leave':
@@ -735,6 +736,14 @@ if (window.visualViewport) {
   visualViewport.addEventListener('scroll', fitSheet);
 }
 $('#chatInput').addEventListener('focus', () => setTimeout(() => { window.scrollTo(0, 0); fitSheet(); }, 250));
+
+/* ───────────────────────── how to play ───────────────────────── */
+const learn = $('#learn');
+const openLearn = () => { learn.hidden = false; $('.learn-body').scrollTop = 0; };
+const closeLearn = () => { learn.hidden = true; };
+$('#learnBtn').addEventListener('click', openLearn);
+$('#learnClose').addEventListener('click', closeLearn);
+$('#learnDone').addEventListener('click', closeLearn);
 
 /* ───────────────────────── boot ───────────────────────── */
 (function boot() {
