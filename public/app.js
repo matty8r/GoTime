@@ -695,6 +695,7 @@ function ui() {
     } else status = `${nm(S.turn)} is thinking… <small>${last ? '· ' + last : ''}</small>`;
     leftOn = !!myTurn(); mainOn = !!(myTurn() && sel && !selErr && !pending);
     mainTxt = myTurn() ? (sel && !selErr ? `Place ${Go.coord(n, sel.x, sel.y)}` : 'Place stone') : 'Waiting…';
+    if (canNudge()) { mainTxt = `Nudge ${nm(S.turn)}`; mainOn = true; }
   } else if (S.phase === 'scoring') {
     const sc = Go.score(game(), new Set(S.dead));
     status = `Black <b>${sc.black}</b> · White <b>${sc.white}</b> + ${sc.komi} komi <small>· tap dead groups</small>`;
@@ -702,6 +703,7 @@ function ui() {
     leftTxt = 'Resume'; leftOn = !!me();
     mainTxt = iAcc ? 'Waiting for ' + nm(Go.opp(me())) : 'Accept score';
     mainOn = !!me() && !iAcc;
+    if (iAcc && canNudge()) { mainTxt = `Nudge ${nm(Go.opp(me()))}`; mainOn = true; }
   } else if (S.phase === 'done') {
     status = resultLine();
     leftTxt = 'Pass'; leftOn = false;
@@ -762,7 +764,25 @@ $('#leftBtn').addEventListener('click', () => {
   if (S.phase === 'play') send({ t: 'pass' });
   else if (S.phase === 'scoring') send({ t: 'resume' });
 });
+// A nudge is a text message you send yourself: it opens Messages with the game link ready to go.
+function canNudge() {
+  const o = me() && Go.opp(me()), p = o && S.players[o];
+  if (!p || p.bot || S.bot) return false;
+  if (S.phase === 'play') return S.turn === o;
+  return S.phase === 'scoring' && S.accepts.includes(me()) && !S.accepts.includes(o);
+}
+async function nudge() {
+  const url = `${location.origin}${location.pathname}?r=${S.room}`;
+  const what = S.phase === 'scoring' ? 'Your turn to accept the score' : 'Your move';
+  const text = `${what} in our game of Go 🙂 ${url}`;
+  const mobile = /iPhone|iPad|iPod|Android/i.test(navigator.userAgent);
+  if (mobile) { location.href = `sms:${/iPhone|iPad|iPod/i.test(navigator.userAgent) ? '&' : '?'}body=${encodeURIComponent(text)}`; return; }
+  try { if (navigator.share) { await navigator.share({ text }); return; } } catch (e) { if (e && e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(text); toast('Nudge copied — paste it to your friend.', 'info'); }
+  catch { prompt('Send this to your friend:', text); }
+}
 $('#mainBtn').addEventListener('click', () => {
+  if (canNudge()) return nudge();
   if (S.phase === 'play') placeSel();
   else if (S.phase === 'waiting' && !S.bot) invite();
   else if (S.phase === 'scoring') send({ t: 'accept' });
