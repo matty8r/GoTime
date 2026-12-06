@@ -1,7 +1,7 @@
 /**
  * Cloudflare Worker: serves GoTime under /go on branchesthreads.com.
  *
- *   /go/            static UI (Workers Static Assets, from ./public)
+ *   /go/            static UI (embedded in this script by worker/bundle.cjs)
  *   /go/api/new     POST {size} -> {room}   creates a game room
  *   /go/ws?r=CODE   WebSocket to that room's Durable Object
  *
@@ -9,6 +9,7 @@
  * persists it to storage, so games survive evictions and deploys.
  */
 import { Room, makeCode } from '../lib/room.js';
+import ASSETS from './assets.generated.js';
 
 const PREFIX = '/go';
 const CODE_RE = /^[A-Z]{4}$/;
@@ -44,12 +45,13 @@ export default {
       return json({ error: 'Could not allocate a game code, try again.' }, 503);
     }
 
-    // Static UI. Strip /go so "/go/app.js" is looked up as "/app.js" in ./public.
-    const assetUrl = new URL(sub, url.origin);
-    const res = await env.ASSETS.fetch(new Request(assetUrl, req));
-    const out = new Response(res.body, res);
-    out.headers.set('Cache-Control', 'no-cache');
-    return out;
+    // Static UI, embedded in the script. "/go/" -> "/index.html".
+    const a = ASSETS[sub === '/' ? '/index.html' : sub];
+    if (!a) return new Response('Not found', { status: 404 });
+    const [type, body, isBinary] = a;
+    return new Response(isBinary ? Uint8Array.from(atob(body), (c) => c.charCodeAt(0)) : body, {
+      headers: { 'Content-Type': type, 'Cache-Control': 'no-cache' },
+    });
   },
 };
 

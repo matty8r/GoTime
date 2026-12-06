@@ -18,7 +18,7 @@ unlocks the iOS share sheet and clipboard for the invite button). See **Deployin
 
 ## Deploying to branchesthreads.com/go (Cloudflare)
 
-The same rules/room code runs as a Cloudflare Worker: static UI via Workers Static Assets,
+The same rules/room code runs as a Cloudflare Worker: the static UI is embedded in the Worker script (`worker/bundle.cjs`, so deploy is a single upload),
 one **Durable Object per game room** (state is persisted, so games survive evictions/deploys,
 and abandoned rooms are deleted after 12 h). `wrangler.jsonc` routes only `branchesthreads.com/go`
 and `/go/*` to it — the rest of the site (Pages) is untouched.
@@ -26,7 +26,7 @@ and `/go/*` to it — the rest of the site (Pages) is untouched.
 ```bash
 npm install
 npm run cf:dev        # local Worker at http://localhost:8787/go/
-npx wrangler login    # or set CLOUDFLARE_API_TOKEN (Workers + Durable Objects + zone Routes edit)
+npx wrangler login    # or set CLOUDFLARE_API_TOKEN (the "Edit Cloudflare Workers" template works)
 npm run cf:deploy
 ```
 

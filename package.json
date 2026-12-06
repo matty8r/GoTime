@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test \"test/*.test.js\"",
-    "build:shared": "node -e \"require('fs').copyFileSync('shared/go.js','public/go.js')\"",
+    "build:shared": "node worker/bundle.cjs",
     "cf:dev": "npm run build:shared && wrangler dev",
     "cf:deploy": "npm run build:shared && wrangler deploy"
   },
