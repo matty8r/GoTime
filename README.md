@@ -13,9 +13,24 @@ npm start            # http://localhost:3000   (PORT=… to change)
 npm test             # rules + room tests
 ```
 
-To play with friends who aren't on your Wi-Fi, the server needs to be reachable over HTTPS
-(any Node host works: Render, Fly, Railway, a VPS…). HTTPS also unlocks the iOS share sheet
-and clipboard for the invite button.
+To play with friends who aren't on your Wi-Fi it has to be hosted over HTTPS (which also
+unlocks the iOS share sheet and clipboard for the invite button). See **Deploying** below.
+
+## Deploying to branchesthreads.com/go (Cloudflare)
+
+The same rules/room code runs as a Cloudflare Worker: static UI via Workers Static Assets,
+one **Durable Object per game room** (state is persisted, so games survive evictions/deploys,
+and abandoned rooms are deleted after 12 h). `wrangler.jsonc` routes only `branchesthreads.com/go`
+and `/go/*` to it — the rest of the site (Pages) is untouched.
+
+```bash
+npm install
+npm run cf:dev        # local Worker at http://localhost:8787/go/
+npx wrangler login    # or set CLOUDFLARE_API_TOKEN (Workers + Durable Objects + zone Routes edit)
+npm run cf:deploy
+```
+
+The app uses relative URLs, so it also runs at `/` under plain `npm start`.
 
 ## What it does
 
@@ -38,13 +53,16 @@ and clipboard for the invite button.
 ```
 shared/go.js     rules engine (UMD: Node + browser)
 lib/room.js      room/seat/chat/phase logic, transport-agnostic
-server.js        static files + WebSocket (/ws)
+server.js        Node host: static files + WebSocket (/ws) for local play
+worker/index.js  Cloudflare host: Worker + GoRoom Durable Object
+wrangler.jsonc   Cloudflare config (routes, assets, Durable Object)
 public/          the iPhone UI
 test/            node:test suites
 ```
 
 ## Known limits / next ideas
 
-- Rooms live in server memory (cleared on restart, swept after 12 h idle).
+- On the Node server rooms live in memory (cleared on restart); on Cloudflare they're persisted.
+- `/go/api/new` has no rate limit yet.
 - No undo, handicap stones, timers or move history/replay yet.
 - Seki/dead-stone disputes are settled by the players (by design — it's how friends play).

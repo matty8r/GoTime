@@ -59,26 +59,44 @@ function haptic(ms = 8) {
 addEventListener('pointerdown', () => { if (soundOn) audio(); }, { passive: true });
 
 /* ───────────────────────── networking ───────────────────────── */
-let ws, retry = 0, intent = null, S = null, gameLike = null, pending = false;
+let ws, retry = 0, intent = null, S = null, gameLike = null, pending = false, pingTimer = 0;
 
-function connect() {
+// URLs are relative to the page, so the app works at "/" (local) and "/go/" (branchesthreads.com).
+function wsUrl(room) {
   const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-  ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen = () => { retry = 0; $('#conn').hidden = true; sendJoin(); };
-  ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
-  ws.onclose = () => {
-    if (S || intent) $('#conn').hidden = false;
-    setTimeout(connect, Math.min(3000, 400 * ++retry));
+  const dir = location.pathname.replace(/[^/]*$/, '');
+  return `${proto}://${location.host}${dir}ws?r=${room}`;
+}
+function connect() {
+  if (!intent || !intent.room) return;
+  closeSocket();
+  const mine = new WebSocket(wsUrl(intent.room));
+  ws = mine;
+  mine.onopen = () => {
+    retry = 0; $('#conn').hidden = true; sendJoin();
+    clearInterval(pingTimer); pingTimer = setInterval(() => send({ t: 'ping' }), 25000);
   };
-  ws.onerror = () => { try { ws.close(); } catch {} };
+  mine.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch { return; } onMsg(m); };
+  mine.onclose = () => {
+    if (ws !== mine) return;            // deliberately replaced or closed
+    clearInterval(pingTimer);
+    if (intent) { $('#conn').hidden = false; setTimeout(() => { if (ws === mine && intent) connect(); }, Math.min(3000, 400 * ++retry)); }
+  };
+  mine.onerror = () => { try { mine.close(); } catch {} };
+}
+function closeSocket() {
+  clearInterval(pingTimer);
+  const old = ws; ws = null; $('#conn').hidden = true;
+  if (old) { try { old.close(); } catch {} }
 }
 function send(o) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); }
 function sendJoin() {
   if (!intent) return;
-  send({ t: 'join', id: clientId, name: myName, room: intent.room || null, size: intent.size });
+  send({ t: 'join', id: clientId, name: myName, room: intent.room });
 }
+function enterRoom(room) { intent = { room }; connect(); }
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible' && (!ws || ws.readyState > 1)) connect();
+  if (document.visibilityState === 'visible' && intent && (!ws || ws.readyState > 1)) connect();
 });
 
 function onMsg(m) {
@@ -89,7 +107,7 @@ function onMsg(m) {
     case 'illegal': onIllegal(m); break;
     case 'error':
       if (m.fatal) {
-        intent = null; S = null; store.del('gt.room');
+        intent = null; S = null; closeSocket(); store.del('gt.room');
         showScreen('lobby'); lobbyErr(m.message);
       } else toast(m.message);
       break;
@@ -115,15 +133,21 @@ function needName() {
   if (!myName) { lobbyErr('Pick a name so your friends know who’s talking smack.'); nameEl.focus(); return false; }
   store.set('gt.name', myName); lobbyErr(''); return true;
 }
-$('#createBtn').addEventListener('click', () => {
+$('#createBtn').addEventListener('click', async () => {
   if (!needName()) return;
-  intent = { room: null, size: pickedSize }; sendJoin();
+  const btn = $('#createBtn'); btn.disabled = true;
+  try {
+    const r = await fetch('api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ size: pickedSize }) });
+    if (!r.ok) throw new Error('bad status');
+    enterRoom((await r.json()).room);
+  } catch { lobbyErr('Couldn’t reach the game server. Check your connection and try again.'); }
+  finally { btn.disabled = false; }
 });
 function doJoin() {
   if (!needName()) return;
   const c = codeEl.value.trim().toUpperCase();
   if (c.length !== 4) { lobbyErr('Game codes are 4 letters.'); codeEl.focus(); return; }
-  intent = { room: c }; sendJoin();
+  enterRoom(c);
 }
 $('#joinBtn').addEventListener('click', doJoin);
 codeEl.addEventListener('keydown', (e) => { if (e.key === 'Enter') doJoin(); });
@@ -640,14 +664,14 @@ menu.addEventListener('click', (e) => {
     case 'resign': if (confirm('Resign this game?')) send({ t: 'resign' }); break;
     case 'leave':
       if (!confirm('Leave this game? You can rejoin with the code ' + S.room + '.')) break;
-      intent = null; S = null; store.del('gt.room'); history.replaceState(null, '', '/');
+      intent = null; S = null; closeSocket(); store.del('gt.room'); history.replaceState(null, '', location.pathname);
       codeEl.value = ''; showScreen('lobby');
       break;
   }
 });
 
 async function invite() {
-  const url = `${location.origin}/?r=${S.room}`;
+  const url = `${location.origin}${location.pathname}?r=${S.room}`;
   const text = `Join my game of Go on GoTime — code ${S.room}`;
   try {
     if (navigator.share) { await navigator.share({ title: 'GoTime', text, url }); return; }
@@ -718,9 +742,8 @@ $('#chatInput').addEventListener('focus', () => setTimeout(() => { window.scroll
   const urlRoom = (qs.get('r') || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 4);
   const savedRoom = store.get('gt.room', '');
   const room = urlRoom || savedRoom;
-  if (room && myName) intent = { room };
+  if (room && myName) enterRoom(room);
   else if (urlRoom) { codeEl.value = urlRoom; lobbyErr('You’ve been invited to game ' + urlRoom + ' — enter your name and tap Join.'); }
-  connect();
 })();
 
 // Test hook (harmless in production): lets automated tests read state.

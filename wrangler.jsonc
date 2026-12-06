@@ -1,0 +1,19 @@
+{
+  // GoTime on branchesthreads.com/go — see README "Deploying".
+  "name": "gotime",
+  "main": "worker/index.js",
+  "compatibility_date": "2025-09-01",
+
+  // The UI. run_worker_first lets the Worker strip the /go prefix before the asset lookup.
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+
+  // One Durable Object per game room (SQLite-backed, so it works on the free plan).
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GoRoom" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GoRoom"] }],
+
+  // Only /go and /go/* — NOT "/go*", which would also swallow /goodenoughtools.
+  "routes": [
+    { "pattern": "branchesthreads.com/go", "zone_name": "branchesthreads.com" },
+    { "pattern": "branchesthreads.com/go/*", "zone_name": "branchesthreads.com" }
+  ]
+}

@@ -16,6 +16,17 @@ const MIME = {
 };
 
 function serve(req, res) {
+  if (req.method === 'POST' && new URL(req.url, 'http://x').pathname === '/api/new') {
+    let body = '';
+    req.on('data', (c) => { body += c; if (body.length > 1024) req.destroy(); });
+    req.on('end', () => {
+      let size = 19; try { size = Number(JSON.parse(body).size); } catch {}
+      const room = rooms.create(size);
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ room: room.code }));
+    });
+    return;
+  }
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p === '/') p = '/index.html';
   // The rules engine is shared with the browser, so serve it from /go.js.
@@ -31,9 +42,9 @@ function serve(req, res) {
   });
 }
 
+const rooms = new Rooms();
 const server = http.createServer(serve);
 const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 4096 });
-const rooms = new Rooms();
 
 wss.on('connection', (ws) => {
   const conn = { id: null, room: null, send: (o) => ws.readyState === 1 && ws.send(JSON.stringify(o)) };
@@ -50,11 +61,8 @@ wss.on('connection', (ws) => {
       if (!id) return;
       if (conn.room) conn.room.leave(conn);
       conn.id = id;
-      let room = msg.room ? rooms.get(msg.room) : null;
-      if (!room) {
-        if (msg.room) return conn.send({ t: 'error', fatal: true, message: `No game found with code ${String(msg.room).toUpperCase().slice(0, 6)}.` });
-        room = rooms.create(Number(msg.size));
-      }
+      const room = rooms.get(msg.room);
+      if (!room) return conn.send({ t: 'error', fatal: true, message: `No game found with code ${String(msg.room || '').toUpperCase().slice(0, 6)}.` });
       conn.room = room;
       room.join(conn, msg.name);
       return;
