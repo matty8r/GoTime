@@ -138,6 +138,13 @@ class FastBoard {
     while (pass < 2 && moves < cap) {
       let mv = -1;
       if (last >= 0 && rnd() < 0.92) mv = this.tactical(last, color);
+      if (mv < 0 && last >= 0 && rnd() < 0.5) { // answer locally, as people do
+        const r = this.g.near[last], st0 = (rnd() * r.length) | 0;
+        for (let k = 0; k < r.length; k++) {
+          const i = r[(st0 + k) % r.length];
+          if (b[i] === 0 && !this.isEye(i, color) && this.play(i, color)) { mv = i; break; }
+        }
+      }
       if (mv < 0) {
         const start = (rnd() * N) | 0;
         for (let k = 0; k < N; k++) {
@@ -178,7 +185,14 @@ function search(state, me, o) {
   const rootNode = new Node(null, -1, 0);
   // Root moves honour the full rules (including positional superko) via the real engine.
   const tmp = candidates(root, me, rnd);
-  rootNode.untried = tmp.filter((i) => Go.play(state, i % n, (i / n) | 0).ok);
+  let legal = tmp.filter((i) => Go.play(state, i % n, (i / n) | 0).ok);
+  // Shortlist: let the cheap heuristic drop pointless moves, then let the search read among the rest.
+  if (o.shortlist && legal.length > o.shortlist) {
+    const sc = new Map(legal.map((i) => [i, scoreMove(state, i % n, (i / n) | 0, me, rnd, 0.6)]));
+    legal = legal.sort((a, b) => sc.get(b) - sc.get(a)).slice(0, o.shortlist);
+    legal.reverse(); // untried is popped from the end, so best first
+  }
+  rootNode.untried = legal;
   const scratch = new FastBoard(n);
   const deadline = o.timeMs ? Date.now() + o.timeMs : 0; // best-effort only: frozen in Workers
   const C = 0.7;
@@ -244,7 +258,7 @@ function estimateDead(state, opts = {}) {
     const g = Go.group(state.board, n, i); g.stones.forEach((q) => seen.add(q));
     let sum = 0; for (const q of g.stones) sum += own[q];
     const avg = (c === 1 ? sum : -sum) / (g.stones.length * K); // +1 = always owned by its own colour
-    if (avg < -0.3) dead.push(...g.stones);
+    if (avg < -0.55) dead.push(...g.stones);
   }
   return dead;
 }
@@ -282,11 +296,11 @@ function scoreMove(state, x, y, me, rnd, jitter) {
   return sc + rnd() * jitter;
 }
 
-function chooseBasic(state, me, rnd) {
+function chooseBasic(state, me, rnd, jitter) {
   const n = state.size; let best = null;
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     if (state.board[y * n + x]) continue;
-    const sc = scoreMove(state, x, y, me, rnd, 1.1); if (sc == null) continue;
+    const sc = scoreMove(state, x, y, me, rnd, jitter); if (sc == null) continue;
     if (!best || sc > best.sc) best = { x, y, sc };
   }
   const oppPassed = state.lastMove && state.lastMove.pass;
@@ -305,7 +319,7 @@ const PLAYOUTS = { 9: 4000, 13: 3000, 19: 2000 };
 function chooseMedium(state, me, rnd, opts) {
   const n = state.size, N = n * n;
   const playouts = opts.maxPlayouts || PLAYOUTS[n] || 5000;
-  const r = search(state, me, { rnd, playouts, timeMs: opts.timeMs });
+  const r = search(state, me, { rnd, playouts, timeMs: opts.timeMs, shortlist: opts.shortlist === undefined ? 8 : opts.shortlist });
   const oppPassed = state.lastMove && state.lastMove.pass;
   if (!r.best) return { type: 'pass', why: 'no moves' };
   if (r.playouts >= 500 && r.winrate < 0.04 && state.moveNumber > n * 2) return { type: 'resign', why: `winrate ${(r.winrate * 100).toFixed(0)}%` };
@@ -321,7 +335,7 @@ function chooseMedium(state, me, rnd, opts) {
 function choose(state, level, opts = {}) {
   const me = opts.me || state.turn, rnd = opts.rnd || mkRnd(opts.seed);
   if (level === 'medium') return chooseMedium(state, me, rnd, opts);
-  return chooseBasic(state, me, rnd);
+  return chooseBasic(state, me, rnd, opts.jitter == null ? 2.5 : opts.jitter);
 }
 
 module.exports = { choose, estimateDead, FastBoard, mkRnd, search, passWinrate, PLAYOUTS };
