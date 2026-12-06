@@ -148,6 +148,30 @@ $('#createBtn').addEventListener('click', async () => {
   } catch { lobbyErr('Couldn’t reach the game server. Check your connection and try again.'); }
   finally { btn.disabled = false; }
 });
+const botPick = { level: store.get('gt.bl', 'basic'), size: Number(store.get('gt.bs', '9')), color: Number(store.get('gt.bc', '1')) };
+function paintBot() {
+  document.querySelectorAll('#botLevel button').forEach((b) => b.classList.toggle('on', b.dataset.level === botPick.level));
+  document.querySelectorAll('#botSize button').forEach((b) => b.classList.toggle('on', Number(b.dataset.size) === botPick.size));
+  document.querySelectorAll('#botColor button').forEach((b) => b.classList.toggle('on', Number(b.dataset.color) === botPick.color));
+}
+paintBot();
+$('#botCard').addEventListener('click', (e) => {
+  const b = e.target.closest('.seg button'); if (!b) return;
+  if (b.dataset.level) { botPick.level = b.dataset.level; store.set('gt.bl', botPick.level); }
+  if (b.dataset.size) { botPick.size = Number(b.dataset.size); store.set('gt.bs', botPick.size); }
+  if (b.dataset.color) { botPick.color = Number(b.dataset.color); store.set('gt.bc', botPick.color); }
+  paintBot(); haptic();
+});
+$('#botBtn').addEventListener('click', async () => {
+  if (!needName()) return;
+  const btn = $('#botBtn'); btn.disabled = true;
+  try {
+    const r = await fetch('api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ size: botPick.size, vs: { level: botPick.level, color: botPick.color } }) });
+    if (!r.ok) throw new Error('bad status');
+    enterRoom((await r.json()).room);
+  } catch { lobbyErr('Couldn’t reach the game server. Check your connection and try again.'); }
+  finally { btn.disabled = false; }
+});
 function doJoin() {
   if (!needName()) return;
   const c = codeEl.value.trim().toUpperCase();
@@ -640,7 +664,7 @@ function fillPlayer(el, color) {
   sub.textContent = '';
   if (p) {
     const d = document.createElement('span'); d.className = 'dot' + (p.online ? '' : ' off'); sub.appendChild(d);
-    sub.appendChild(document.createTextNode(`${NAMES[color]} · ${p.online ? 'online' : 'away'}`));
+    sub.appendChild(document.createTextNode(`${NAMES[color]} · ${p.bot ? 'computer' : p.online ? 'online' : 'away'}`));
   } else sub.textContent = NAMES[color];
   $('.capn', el).textContent = S.captures[color];
   el.classList.toggle('turn', S.phase === 'play' && S.turn === color);
@@ -740,7 +764,7 @@ $('#leftBtn').addEventListener('click', () => {
 });
 $('#mainBtn').addEventListener('click', () => {
   if (S.phase === 'play') placeSel();
-  else if (S.phase === 'waiting') invite();
+  else if (S.phase === 'waiting' && !S.bot) invite();
   else if (S.phase === 'scoring') send({ t: 'accept' });
   else if (S.phase === 'done') send({ t: 'rematch' });
 });
@@ -754,7 +778,7 @@ menu.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   menu.hidden = true;
   switch (b.dataset.act) {
-    case 'invite': invite(); break;
+    case 'invite': if (S.bot) toast('You’re playing the computer — no invite needed.', 'info'); else invite(); break;
     case 'learn': openLearn(); break;
     case 'notif': notifClick(); break;
     case 'sound': soundOn = !soundOn; store.set('gt.sound', soundOn ? '1' : '0'); clack(); ui(); break;

@@ -54,6 +54,22 @@
       </div>
       <p id="lobbyErr" class="err" hidden></p>
     </div>
+    <div class="card" id="botCard">
+      <div class="games-head"><b>Play the computer</b></div>
+      <div class="seg" id="botLevel" role="radiogroup" aria-label="Opponent">
+        <button data-level="basic" type="button" class="on">Pebble<small>friendly</small></button>
+        <button data-level="medium" type="button">Slate<small>thinks ahead</small></button>
+      </div>
+      <div class="seg" id="botSize" role="radiogroup" aria-label="Board size">
+        <button data-size="9" type="button" class="on">9×9</button>
+        <button data-size="13" type="button">13×13</button>
+      </div>
+      <div class="seg" id="botColor" role="radiogroup" aria-label="Your colour">
+        <button data-color="1" type="button" class="on">You: Black</button>
+        <button data-color="2" type="button">You: White</button>
+      </div>
+      <button id="botBtn" class="btn big" type="button">Start</button>
+    </div>
     <div class="lobby-links">
       <button id="notifBtn" class="linkbtn" type="button" hidden>🔔 Turn on “your move” alerts</button>
       <button id="xferBtn" class="linkbtn" type="button">Move your games to another device</button>

@@ -41,11 +41,11 @@ export default {
 
     if (sub === '/api/new') {
       if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
-      let size = 19;
-      try { size = Number((await req.json()).size); } catch {}
+      let size = 19, vs = '', as = 1;
+      try { const b = await req.json(); size = Number(b.size); if (b.vs && (b.vs.level === 'basic' || b.vs.level === 'medium')) { vs = b.vs.level; as = b.vs.color === 2 ? 2 : 1; } } catch {}
       for (let i = 0; i < 8; i++) {
         const code = makeCode(new Set());
-        const r = await stubFor(env, code).fetch(`https://room/init?code=${code}&size=${size}`);
+        const r = await stubFor(env, code).fetch(`https://room/init?code=${code}&size=${size}&vs=${vs}&as=${as}`);
         if (r.ok) return json({ room: code });
       }
       return json({ error: 'Could not allocate a game code, try again.' }, 503);
@@ -113,14 +113,19 @@ export class GoRoom {
     this.ctx = ctx;
     this.env = env;
     this.room = null;
+    this.botAt = 0; // when the computer player should next act (0 = nothing pending)
     ctx.blockConcurrencyWhile(async () => {
       const saved = await ctx.storage.get('room');
-      if (saved) this.room = this.hook(Room.deserialize(saved));
+      if (saved) {
+        this.room = this.hook(Room.deserialize(saved));
+        if (this.room.botNeeded()) { this.botAt = Date.now() + 1500; await ctx.storage.setAlarm(this.botAt); }
+      }
     });
   }
 
   // Push notifications are delivered by the recipient's own GoClient object.
   hook(room) {
+    room.requestBot = (ms) => { this.botAt = Date.now() + ms; };
     room.notify = (toId, payload) => {
       this.ctx.waitUntil(
         clientFor(this.env, 'c:' + toId).fetch('https://client/push', { method: 'POST', body: JSON.stringify(payload) }).catch(() => {}),
@@ -134,6 +139,8 @@ export class GoRoom {
     if (url.pathname === '/init') {
       if (this.room) return new Response('exists', { status: 409 });
       this.room = this.hook(new Room(url.searchParams.get('code'), Number(url.searchParams.get('size'))));
+      const vs = url.searchParams.get('vs');
+      if (vs) this.room.addBot(vs, Number(url.searchParams.get('as')) === 2 ? 2 : 1);
       await this.save();
       return new Response('ok');
     }
@@ -177,11 +184,17 @@ export class GoRoom {
   async save() {
     if (!this.room) return;
     await this.ctx.storage.put('room', this.room.serialize());
-    await this.ctx.storage.setAlarm(Date.now() + IDLE_MS);
+    await this.ctx.storage.setAlarm(this.botAt || Date.now() + IDLE_MS);
   }
 
-  // Fires 12h after the last activity: if nobody is connected, forget the game.
+  // Runs the computer player when it is due; otherwise fires 12h after the last activity
+  // and, if nobody is connected, forgets the game.
   async alarm() {
+    if (this.room && this.botAt && Date.now() >= this.botAt - 100) {
+      this.botAt = 0;
+      this.room.botStep();
+      return this.save();
+    }
     if (this.room && this.room.conns.size === 0) {
       this.room = null;
       await this.ctx.storage.deleteAll();

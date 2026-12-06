@@ -49,8 +49,10 @@ function serve(req, res) {
     let body = '';
     req.on('data', (c) => { body += c; if (body.length > 1024) req.destroy(); });
     req.on('end', () => {
-      let size = 19; try { size = Number(JSON.parse(body).size); } catch {}
-      const room = rooms.create(size);
+      let size = 19, vs = '', as = 1;
+      try { const b = JSON.parse(body); size = Number(b.size); if (b.vs && (b.vs.level === 'basic' || b.vs.level === 'medium')) { vs = b.vs.level; as = b.vs.color === 2 ? 2 : 1; } } catch {}
+      const room = rooms.create(size, vs, as);
+      room.requestBot = (ms) => { clearTimeout(room._bt); room._bt = setTimeout(() => room.botStep(), ms); };
       res.writeHead(200, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ room: room.code }));
     });
