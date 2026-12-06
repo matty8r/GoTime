@@ -764,7 +764,7 @@ $('#leftBtn').addEventListener('click', () => {
 // A nudge is a text message you send yourself: it opens Messages with the game link ready to go.
 function canNudge() {
   const o = me() && Go.opp(me()), p = o && S.players[o];
-  if (!p || p.bot || S.bot) return false;
+  if (!p || p.bot || S.bot || p.online) return false; // only worth nudging someone who has stepped away
   if (S.phase === 'play') return S.turn === o;
   return S.phase === 'scoring' && S.accepts.includes(me()) && !S.accepts.includes(o);
 }
