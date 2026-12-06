@@ -27,6 +27,7 @@ function readBody(req, cb) {
 const sendJson = (res, o, status = 200) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(o)); };
 
 function serve(req, res) {
+  req.url = req.url.replace(/^\/api\/v1\//, '/api/'); // /api/v1/... is the stable name for native clients
   const pth = new URL(req.url, 'http://x').pathname;
   if (pth === '/api/push/key') return sendJson(res, { key: null }); // push is a Cloudflare-only feature
   if (req.method === 'POST' && pth === '/api/transfer') {

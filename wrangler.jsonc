@@ -21,6 +21,8 @@
   // Only /go and /go/* — NOT "/go*", which would also swallow /goodenoughtools.
   "routes": [
     { "pattern": "branchesthreads.com/go", "zone_name": "branchesthreads.com" },
-    { "pattern": "branchesthreads.com/go/*", "zone_name": "branchesthreads.com" }
+    { "pattern": "branchesthreads.com/go/*", "zone_name": "branchesthreads.com" },
+    // Universal Links file for the iOS app (passes through to the site until APPLE_APP_ID is set).
+    { "pattern": "branchesthreads.com/.well-known/apple-app-site-association", "zone_name": "branchesthreads.com" }
   ]
 }

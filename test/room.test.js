@@ -146,3 +146,11 @@ test('rooms survive serialization', () => {
   assert.equal(copy.game.turn, 2);
   assert.ok(copy.game.seen.size >= 2);
 });
+
+test('join announces the protocol version before anything else', () => {
+  const { Room, PROTOCOL } = require('../lib/room.js');
+  const r = new Room('PROT', 9), got = [];
+  r.join({ id: 'proto-client-1', send: (o) => got.push(o) }, 'Pat');
+  assert.strictEqual(got[0].t, 'hello');
+  assert.strictEqual(got[0].proto, PROTOCOL);
+});

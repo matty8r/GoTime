@@ -11,6 +11,7 @@
 import { Room, makeCode } from '../lib/room.js';
 import ASSETS from './assets.generated.js';
 import { sendPush, allowedEndpoint } from './webpush.mjs';
+import { sendApns, apnsConfigured, validApnsToken } from './apns.mjs';
 
 const PREFIX = '/go';
 const CODE_RE = /^[A-Z]{4}$/;
@@ -27,9 +28,15 @@ const readJson = async (req) => { try { return await req.json(); } catch { retur
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
+    // Universal Links: lets an iOS app claim branchesthreads.com/go/... links. Set APPLE_APP_ID ("TEAMID.bundle.id").
+    if (url.pathname === '/.well-known/apple-app-site-association') {
+      if (!env.APPLE_APP_ID) return fetch(req); // not configured: leave it to whatever the site serves
+      return json({ applinks: { details: [{ appIDs: [env.APPLE_APP_ID], components: [{ '/': PREFIX + '/*' }] }] } });
+    }
     if (url.pathname === PREFIX) return Response.redirect(`${url.origin}${PREFIX}/${url.search}`, 301);
     if (!url.pathname.startsWith(PREFIX + '/')) return new Response('Not found', { status: 404 });
-    const sub = url.pathname.slice(PREFIX.length); // "/", "/ws", "/api/new", "/app.js" …
+    // /api/v1/... is the stable name for native clients; /api/... is the same thing.
+    const sub = url.pathname.slice(PREFIX.length).replace(/^\/api\/v1\//, '/api/'); // "/", "/ws", "/api/new", "/app.js" …
 
     if (sub === '/ws') {
       const origin = req.headers.get('Origin');
@@ -60,6 +67,15 @@ export default {
       const endpoint = sub === '/api/push/subscribe' ? b.sub && b.sub.endpoint : b.endpoint;
       if (sub === '/api/push/subscribe' && !allowedEndpoint(endpoint, env.ALLOW_LOCAL_PUSH === '1')) return json({ error: 'unsupported push service' }, 400);
       const r = await clientFor(env, 'c:' + b.id).fetch('https://client' + sub.replace('/api/push', ''), { method: 'POST', body: JSON.stringify(b) });
+      return json({ ok: r.ok }, r.ok ? 200 : 400);
+    }
+
+    if (sub === '/api/push/register' || sub === '/api/push/unregister') {
+      if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      const b = await readJson(req);
+      if (!validId(b.id)) return json({ error: 'bad id' }, 400);
+      if (b.kind !== 'apns' || !validApnsToken(b.token)) return json({ error: 'bad device' }, 400);
+      const r = await clientFor(env, 'c:' + b.id).fetch('https://client' + sub.replace('/api/push', ''), { method: 'POST', body: JSON.stringify({ token: b.token, sandbox: !!b.sandbox }) });
       return json({ ok: r.ok }, r.ok ? 200 : 400);
     }
 
@@ -228,16 +244,36 @@ export class GoClient {
         await st.put('subs', ((await st.get('subs')) || []).filter((s) => s.endpoint !== b.endpoint));
         return ok();
       }
+      case '/register': { // an iOS app's APNs token
+        if (!validApnsToken(b.token)) return new Response('bad token', { status: 400 });
+        const devs = ((await st.get('apns')) || []).filter((d) => d.token !== b.token);
+        devs.push({ token: b.token, sandbox: !!b.sandbox });
+        await st.put('apns', devs.slice(-5));
+        return ok();
+      }
+      case '/unregister': {
+        await st.put('apns', ((await st.get('apns')) || []).filter((d) => d.token !== b.token));
+        return ok();
+      }
       case '/push': {
-        const subs = (await st.get('subs')) || [];
-        if (!subs.length || !this.env.VAPID_PRIVATE_JWK) return ok({ sent: 0 });
+        const subs = (await st.get('subs')) || [], devs = (await st.get('apns')) || [];
         const payload = { title: String(b.title || 'GoTime').slice(0, 80), body: String(b.body || '').slice(0, 160), room: b.room };
-        const allowLocal = this.env.ALLOW_LOCAL_PUSH === '1';
-        const results = await Promise.all(subs.map((s) => (allowedEndpoint(s.endpoint, allowLocal)
-          ? sendPush(s, payload, this.env).catch(() => 0) : Promise.resolve(410))));
-        const keep = subs.filter((_, i) => results[i] !== 404 && results[i] !== 410);
-        if (keep.length !== subs.length) await st.put('subs', keep);
-        return ok({ sent: results.filter((r) => r >= 200 && r < 300).length });
+        let sent = 0;
+        if (subs.length && this.env.VAPID_PRIVATE_JWK) {
+          const allowLocal = this.env.ALLOW_LOCAL_PUSH === '1';
+          const results = await Promise.all(subs.map((s) => (allowedEndpoint(s.endpoint, allowLocal)
+            ? sendPush(s, payload, this.env).catch(() => 0) : Promise.resolve(410))));
+          const keep = subs.filter((_, i) => results[i] !== 404 && results[i] !== 410);
+          if (keep.length !== subs.length) await st.put('subs', keep);
+          sent += results.filter((r) => r >= 200 && r < 300).length;
+        }
+        if (devs.length && apnsConfigured(this.env)) {
+          const results = await Promise.all(devs.map((d) => sendApns(d, payload, this.env).catch(() => ({ status: 0 }))));
+          const keep = devs.filter((_, i) => !results[i].gone);
+          if (keep.length !== devs.length) await st.put('apns', keep);
+          sent += results.filter((r) => r.status === 200).length;
+        }
+        return ok({ sent });
       }
       case '/transfer': {
         if (await st.get('xfer')) return new Response('exists', { status: 409 });

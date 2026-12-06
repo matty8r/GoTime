@@ -55,6 +55,10 @@ The app uses relative URLs, so it also runs at `/` under plain `npm start`.
   synthesized stone-click sounds, haptic ticks, aim-and-confirm touch input (the ghost floats above
   your finger; tap it again or press Place).
 
+## Native clients
+
+The server is client-agnostic: see [`docs/PROTOCOL.md`](docs/PROTOCOL.md) for the HTTP and WebSocket protocol, push (Web Push and APNs) and Universal Links.
+
 ## Layout
 
 ```

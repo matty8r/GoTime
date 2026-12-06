@@ -1,0 +1,129 @@
+# GoTime client protocol (v1)
+
+The server owns the game. A client — the web app or a native iOS app — sends *intents* ("I want to play
+D4") and renders the *state* the server sends back. It never decides what is legal; the server checks
+every move. Clients may still run `shared/go.js` locally to show an illegal point before a move is sent.
+
+Base URL: `https://branchesthreads.com/go/`. Every HTTP path below also works as `/api/v1/…`
+(for example `/go/api/v1/new`); `/api/…` without `v1` is the same thing. WebSocket: `wss://branchesthreads.com/go/ws?r=CODE`.
+
+## Identity
+
+There are no accounts. A client makes a random id (≥ 8, ≤ 64 characters; the web app uses a UUID),
+stores it, and sends it on every request. **The id is the identity**: whoever holds it owns that player's
+seats, game list and push registrations, so treat it like a password (Keychain on iOS).
+Open question: Sign in with Apple would replace this with real accounts. Moving to another device today
+uses a transfer code (below).
+
+Names are free text, trimmed to 16 characters. Game codes are 4 letters, A–Z without I, L, O.
+
+## HTTP
+
+All bodies are JSON. Errors are `{ "error": "message" }` with a 4xx status.
+
+| Request | Body | Response |
+| --- | --- | --- |
+| `POST /api/new` | `{ size: 9\|13\|19, vs?: { level: "basic"\|"medium", color: 1\|2 } }` | `{ room }`. With `vs`, the computer takes the colour opposite `color` (1 = you play Black); computer games are 9×9 or 13×13 (19 becomes 13). |
+| `POST /api/games` | `{ id, rooms: [code…] }` (≤ 30) | `{ games: [Summary], missing: [code…] }` — "my games" list. Forget `missing` codes. |
+| `POST /api/transfer` | `{ id, name, rooms }` | `{ code: "ABCD-EFGH", expiresInMinutes: 10 }` |
+| `POST /api/claim` | `{ code }` | `{ id, name, rooms }` — one use. |
+| `GET /api/push/key` | – | `{ key }` Web Push public key, or `null`. Native apps ignore it. |
+| `POST /api/push/subscribe`, `/unsubscribe` | Web Push subscription (web only) | `{ ok }` |
+| `POST /api/push/register` | `{ id, kind: "apns", token, sandbox? }` | `{ ok }` — see Push. |
+| `POST /api/push/unregister` | `{ id, kind: "apns", token }` | `{ ok }` |
+
+`Summary` = `{ room, size, phase, you, turn, moveNumber, opponent, players: {1,2}, winner, touched, vsBot }`.
+`you` is 1 (Black), 2 (White) or 0 (spectator). `vsBot` is `null`, `"basic"` or `"medium"`.
+
+## WebSocket
+
+Open `…/ws?r=CODE`, then send `join` as the first message. Messages are JSON objects with a string `t`.
+Unknown `t` values must be ignored (the protocol only grows within a major version).
+Send `{t:"ping"}` every ~25 s to keep the connection alive, and reconnect with backoff on close.
+
+### Client → server
+
+| `t` | Fields | Meaning |
+| --- | --- | --- |
+| `join` | `id, name, room` | Sit down (first free seat), rejoin your seat, or watch if both are taken. |
+| `move` | `x, y` (0-based, `(0,0)` top-left) | Play a stone on your turn. |
+| `pass` | | Pass on your turn. Two in a row start scoring. |
+| `resign` | | Resign (during play or scoring). |
+| `toggleDead` | `x, y` | Scoring: mark or unmark the group at that point as dead. Clears both accepts. |
+| `accept` | | Scoring: accept the current marks. Both players accepting ends the game. |
+| `resume` | | Scoring: go back to play (e.g. passed too early). |
+| `rematch` | | After the game: vote. Both votes start a new game with colours swapped. |
+| `chat` | `text` (≤ 300), `name` | Send a chat message. |
+| `away` / `here` | | App backgrounded / foregrounded. While `away`, you count as offline for push and "online" dots. |
+| `ping` | | Keep-alive. |
+
+### Server → client
+
+* `hello` `{ proto }` — first message after `join`. `proto` is this document's major version (1).
+* `chatlog` `{ msgs: [Chat…] }` — chat history (newest last, ≤ 100), sent once after joining.
+* `chat` `{ msg: Chat }` — one new message.
+  `Chat` = `{ id, ts, from, color, text, cid }` for people, or `{ id, ts, system: true, text }` for announcements.
+  `cid` is the sender's id; compare it with yours to spot your own messages.
+* `state` — the whole game, sent after every change (render from this; don't patch):
+
+  ```
+  room, size, komi
+  board        array of size*size: 0 empty, 1 black, 2 white; index = y*size + x
+  turn         1 | 2      whose move it is
+  captures     { 1, 2 }   stones each colour has captured
+  ko           index of the point you may not play because of simple ko, or -1
+  passes       consecutive passes so far
+  moveNumber, lastMove  { x, y, color } | { pass: true, color } | null
+  seen         board hashes for superko (only needed to preview legality locally)
+  phase        "waiting" | "play" | "scoring" | "done"
+  dead         indices marked dead (scoring)
+  accepts      colours that have accepted the score
+  rematch      colours that voted for a rematch
+  result       null | { winner, reason: "score"|"resign", black, white, komi, margin }
+  players      { 1, 2 }   each null or { name, online, bot? }
+  watchers     number of spectators
+  you          your colour (0 = spectator)
+  bot          null | { level, color, name }   when one seat is the computer
+  ```
+* `illegal` `{ code, message, x?, y? }` — your move/pass was refused. `code` is one of
+  `off`, `occupied`, `suicide`, `ko`, `waiting`, `phase`, `spectator`, `turn`. `message` is plain English, safe to show.
+* `error` `{ message, fatal? }` — `fatal: true` means the game doesn't exist; go back to the lobby and forget the code.
+
+### Phases
+
+`waiting` (one seat empty) → `play` → two passes → `scoring` (mark dead, both `accept`) → `done` → `rematch`.
+`resign` jumps to `done` from `play` or `scoring`. `resume` goes back from `scoring` to `play`.
+
+### Computer players
+
+A game created with `vs` has a seat whose `players[n].bot` is `true`. It moves a second or so after its turn,
+chats, proposes dead stones when scoring starts, accepts once you do, and accepts rematches. A client needs
+no special handling beyond not offering an invite link for such a game.
+
+## Push notifications
+
+The server pushes "your move", chat, "passed", "resigned", score and game-over events, but only to a player who
+is **not** connected and foregrounded in that game (so `away`/`here` matter). Payload: `title`, `body`, `room`.
+
+**Web**: standard Web Push (VAPID), registered with `/api/push/subscribe`.
+
+**iOS (APNs)**: after the user allows notifications and iOS returns a device token, send
+`POST /api/push/register { id, kind: "apns", token, sandbox }` (hex string; `sandbox: true` for debug builds
+run from Xcode). The notification is a normal alert with `thread-id` and `apns-collapse-id` set to the game
+code, and a custom top-level key `room` with the game code — open that game when the user taps it.
+Register again on every launch (tokens can change); the server keeps the latest five per id and forgets
+tokens Apple reports dead. Server settings: `APNS_KEY` (secret, the `.p8` text), `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`.
+
+## Universal Links
+
+`https://branchesthreads.com/.well-known/apple-app-site-association` lists the app for paths under `/go/`
+once the `APPLE_APP_ID` setting (`TEAMID.bundle.id`) is set; until then the request falls through to the site.
+Invite links look like `https://branchesthreads.com/go/?r=ABCD`. The app should add the
+*Associated Domains* entitlement `applinks:branchesthreads.com`, read `r` from the URL, and join that room.
+Anyone without the app still gets the web version.
+
+## Versioning
+
+`PROTOCOL` in `lib/room.js` is announced in `hello`. Adding fields or messages does not change it; renaming or
+removing them, or changing their meaning, does — the server would then keep serving the old version in parallel
+for as long as shipped apps need it.
