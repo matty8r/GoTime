@@ -72,7 +72,7 @@ Send `{t:"ping"}` every ~25 s to keep the connection alive, and reconnect with b
   room, size, komi
   board        array of size*size: 0 empty, 1 black, 2 white; index = y*size + x
   turn         1 | 2      whose move it is
-  captures     { 1, 2 }   stones each colour has captured
+  captures     [0, black, white]   an array of three: index 1 = stones Black has captured, index 2 = White (index 0 unused)
   ko           index of the point you may not play because of simple ko, or -1
   passes       consecutive passes so far
   moveNumber, lastMove  { x, y, color } | { pass: true, color } | null
@@ -82,7 +82,7 @@ Send `{t:"ping"}` every ~25 s to keep the connection alive, and reconnect with b
   accepts      colours that have accepted the score
   rematch      colours that voted for a rematch
   result       null | { winner, reason: "score"|"resign", black, white, komi, margin }
-  players      { 1, 2 }   each null or { name, online, bot? }
+  players      { "1": …, "2": … }  an object keyed by colour; each null or { name, online, bot? }
   watchers     number of spectators
   you          your colour (0 = spectator)
   bot          null | { level, color, name }   when one seat is the computer
