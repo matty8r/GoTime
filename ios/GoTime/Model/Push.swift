@@ -11,7 +11,12 @@ final class Push: NSObject {
 
     private(set) var status: UNAuthorizationStatus = .notDetermined
     private(set) var token: String?
-    @ObservationIgnored weak var app: AppModel?
+    /// Set once the app's model exists. A notification tapped before then (it launched the app) waits in
+    /// `pendingRoom` and opens now.
+    @ObservationIgnored weak var app: AppModel? {
+        didSet { if let app, let room = pendingRoom { pendingRoom = nil; app.open(room) } }
+    }
+    @ObservationIgnored private var pendingRoom: String?
     @ObservationIgnored private var asked = UserDefaults.standard.bool(forKey: "askedForAlerts")
 
     /// Debug builds run from Xcode get tokens from Apple's sandbox.
@@ -83,23 +88,38 @@ final class Push: NSObject {
     }
     #endif
 
+    /// A tapped notification: open its game, now or as soon as the app is ready.
+    func open(_ room: String) {
+        if let app { app.open(room) } else { pendingRoom = room }
+    }
+
     func openSettings() {
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
     }
 }
 
 extension Push: UNUserNotificationCenterDelegate {
+    // The completion-handler forms, finished on the main thread: UIKit asserts that the tap's completion runs on
+    // main, and the async forms finished on a background thread (the crash when a notification was tapped).
+
     /// In the foreground: no banner for the game you're looking at (a push can cross with coming back).
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                            withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         let room = notification.request.content.userInfo["room"] as? String
-        let showing = await MainActor.run { Push.shared.app?.session?.room }
-        return room != nil && room == showing ? [] : [.banner, .list, .sound]
+        DispatchQueue.main.async {
+            let showing = MainActor.assumeIsolated { Push.shared.app?.session?.room }
+            completionHandler(room != nil && room == showing ? [] : [.banner, .list, .sound])
+        }
     }
 
     /// Tapped: open that game.
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        guard let room = response.notification.request.content.userInfo["room"] as? String else { return }
-        await MainActor.run { Push.shared.app?.open(room) }
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                            withCompletionHandler completionHandler: @escaping () -> Void) {
+        let room = response.notification.request.content.userInfo["room"] as? String
+        DispatchQueue.main.async {
+            if let room { MainActor.assumeIsolated { Push.shared.open(room) } }
+            completionHandler()
+        }
     }
 }
 
