@@ -23,7 +23,15 @@ struct ByColor<T: Decodable>: Decodable {
         init?(intValue: Int) { nil }
     }
     init(black: T? = nil, white: T? = nil) { self.black = black; self.white = white }
+    /// Either an object keyed "1"/"2" (`players`) or an array indexed by colour, `[0, black, white]` (`captures`).
     init(from decoder: Decoder) throws {
+        if var a = try? decoder.unkeyedContainer() {
+            var items: [T?] = []
+            while !a.isAtEnd { items.append((try? a.decode(T.self)) ?? { _ = try? a.decodeNil(); return nil }()) }
+            black = items.count > 1 ? items[1] : nil
+            white = items.count > 2 ? items[2] : nil
+            return
+        }
         let c = try decoder.container(keyedBy: Key.self)
         black = try? c.decodeIfPresent(T.self, forKey: Key(stringValue: "1"))
         white = try? c.decodeIfPresent(T.self, forKey: Key(stringValue: "2"))

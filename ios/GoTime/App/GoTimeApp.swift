@@ -30,7 +30,10 @@ struct RootView: View {
 
     var body: some View {
         ZStack {
-            if let s = app.session {
+            if app.invite != nil {
+                InviteView()
+                    .transition(.move(edge: .bottom))
+            } else if let s = app.session {
                 GameView(session: s)
                     .id(s.room)
                     .transition(.move(edge: .trailing))
@@ -40,6 +43,15 @@ struct RootView: View {
             }
         }
         .animation(.spring(duration: 0.35), value: app.session?.room)
+        .animation(.spring(duration: 0.35), value: app.invite?.room)
+        #if DEBUG
+        .task {
+            // UI tests open an invite link with -invite CODE.
+            if let code = UserDefaults.standard.string(forKey: "invite"), let url = URL(string: "https://branchesthreads.com/go/?r=\(code)") {
+                app.handle(url: url)
+            }
+        }
+        #endif
         .tint(Theme.accent)
     }
 }

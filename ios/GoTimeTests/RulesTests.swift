@@ -33,12 +33,12 @@ final class RulesTests: XCTestCase {
 
     func testStateDecodes() throws {
         let json = """
-        {"t":"state","room":"ABCD","size":9,"komi":6.5,"board":[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],"turn":1,"captures":{"1":0,"2":2},
+        {"t":"state","room":"ABCD","size":9,"komi":6.5,"board":[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],"turn":1,"captures":[0,3,2],
          "ko":-1,"passes":0,"moveNumber":0,"lastMove":null,"seen":[],"phase":"waiting","dead":[],"accepts":[],"rematch":[],
          "result":null,"players":{"1":{"name":"Matt","online":true},"2":null},"watchers":0,"you":1,"bot":null,"later":"ignored"}
         """
         guard case .state(let s) = ServerMessage.decode(Data(json.utf8)) else { return XCTFail("no state") }
-        XCTAssertEqual(s.room, "ABCD"); XCTAssertEqual(s.captures[2], 2); XCTAssertEqual(s.players[1]?.name, "Matt")
+        XCTAssertEqual(s.room, "ABCD"); XCTAssertEqual(s.captures[1], 3); XCTAssertEqual(s.captures[2], 2); XCTAssertEqual(s.players[1]?.name, "Matt")
         XCTAssertNil(s.players[2]); XCTAssertEqual(s.phase, .waiting); XCTAssertEqual(s.komi, 6.5)
     }
 }

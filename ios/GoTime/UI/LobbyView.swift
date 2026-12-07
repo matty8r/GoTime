@@ -34,8 +34,6 @@ struct LobbyView: View {
         .background(Theme.background)
         .refreshable { await app.refreshGames() }
         .task { await app.refreshGames() }
-        .onChange(of: app.invitedRoom) { _, r in if let r { code = r } }
-        .onAppear { if let r = app.invitedRoom { code = r } }
         .sheet(isPresented: $showTransfer) { TransferView().environment(app) }
         .sheet(isPresented: $showGuide) { GuideView() }
         .confirmationDialog("Remove this game?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
@@ -189,7 +187,6 @@ struct LobbyView: View {
         focus = nil
         guard code.count == 4 else { app.lobbyError = "Game codes are 4 letters."; focus = .code; return }
         app.open(code)
-        app.invitedRoom = nil
     }
 
     private var links: some View {
