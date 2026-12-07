@@ -58,12 +58,13 @@ final class ReplayScriptTests: XCTestCase {
         let r = try XCTUnwrap(Replay(size: 3, moves: moves, finalBoard: finalBoard))
         let json = #"{"t":"state","room":"ABCD","size":3,"komi":6.5,"board":[0,1,0,1,0,0,0,0,0],"phase":"done","moves":[[1,0,1],[0,0,2],[0,1,1],[-1,-1,2]],"players":{"1":{"name":"Ann"},"2":{"name":"Bo"}},"result":{"winner":1,"reason":"score","black":9,"white":0,"komi":6.5,"margin":2.5}}"#
         guard case .state(let state)? = ServerMessage.decode(Data(json.utf8)) else { return XCTFail("no state") }
-        let s = ReplayScript(replay: r, chat: [message(1, "Bold move. Let’s see if it holds up when I come for that corner.", move: 2, from: "Bo", color: 2)], game: 1)
+        let s = ReplayScript(replay: r, chat: [message(1, "Bold move. Let’s see if it holds up when I come for that corner.", move: 2, from: "Bo", color: 2),
+                                                message(2, "gotcha 😏", move: 3, from: "Ann", color: 1)], game: 1)
         let art = ReplayArt(state: state, replay: r)
         let frames = s.beats.map { art.image($0) }
         XCTAssertEqual(frames.first?.size, ReplayArt.size)
-        if let i = s.beats.firstIndex(where: { $0.kind == .chat }) {
-            let a = XCTAttachment(image: frames[i]); a.name = "chat frame"; a.lifetime = .keepAlways; add(a)
+        for (n, i) in s.beats.indices.filter({ s.beats[$0].kind == .chat }).enumerated() {
+            let a = XCTAttachment(image: frames[i]); a.name = "chat frame \(n + 1)"; a.lifetime = .keepAlways; add(a)
         }
         let a = XCTAttachment(image: frames.last!); a.name = "result frame"; a.lifetime = .keepAlways; add(a)
         let url = try await ReplayMovie.write(frames: frames, script: s, title: "test-replay")

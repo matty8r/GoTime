@@ -1,7 +1,7 @@
 import AVFoundation
 import UIKit
 
-/// Writes a replay to an H.264 movie (1080×1350) for the share sheet. Each beat is one frame held for its time.
+/// Writes a replay to an H.264 movie (1080×1920) for the share sheet. Each beat is one frame held for its time.
 enum ReplayMovie {
     struct Failed: Error { var reason: String }
 

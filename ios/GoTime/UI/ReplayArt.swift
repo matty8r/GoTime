@@ -1,23 +1,24 @@
 import UIKit
 
-/// Draws one frame of a game's replay at 1080×1350 (portrait, for socials and Messages): the two players with
-/// their captures, the board in the app's wood and stones, a caption, and a chat bubble when someone is talking.
+/// Draws one frame of a game's replay at 1080×1920 (9:16, for stories, reels and Messages): one player's card
+/// at the top and the other's at the bottom, the board between them in the app's wood and stones, a caption under
+/// the board, and when someone talks, a bubble beside their own card, never over the board.
 /// The player and the exported movie use the same frames. Safe to use off the main thread.
 struct ReplayArt {
-    static let size = CGSize(width: 1080, height: 1350)
+    static let size = CGSize(width: 1080, height: 1920)
 
     let state: GameState
     let replay: Replay
     private let geo: BoardGeometry
-    private let boardOrigin = CGPoint(x: 70, y: 250)
+    private let boardOrigin = CGPoint(x: 90, y: 490)
     private let wood: UIImage
     private let stones: [Int: UIImage]
 
     init(state: GameState, replay: Replay) {
         self.state = state
         self.replay = replay
-        geo = BoardGeometry(side: 940, n: replay.size)
-        wood = BoardArt.makeWood(940)
+        geo = BoardGeometry(side: 900, n: replay.size)
+        wood = BoardArt.makeWood(900)
         stones = [1: BoardArt.makeStone(1, geo), 2: BoardArt.makeStone(2, geo)]
     }
 
@@ -36,6 +37,16 @@ struct ReplayArt {
     // MARK: Words
 
     func name(_ color: Int) -> String { state.name(color) }
+
+    /// Whoever is sharing sits at the bottom, as in the app; for a spectator, Black.
+    var bottomColor: Int { state.you == 2 ? 2 : 1 }
+
+    // Where things go, top to bottom.
+    private static let topCard = CGRect(x: 70, y: 70, width: 940, height: 130)
+    private static let topTalk = CGRect(x: 70, y: 222, width: 940, height: 246)       // between the top card and the board
+    private static let captionY: CGFloat = 1404
+    private static let bottomTalk = CGRect(x: 70, y: 1512, width: 940, height: 228)  // between the caption and the bottom card
+    private static let bottomCard = CGRect(x: 70, y: 1760, width: 940, height: 130)
 
     func caption(_ beat: ReplayScript.Beat) -> (String, String) {
         let n = replay.size
@@ -72,18 +83,19 @@ struct ReplayArt {
         g.setFillColor(Self.background.cgColor)
         g.fill(CGRect(origin: .zero, size: Self.size))
 
-        // The players.
-        for (color, x0) in [(1, CGFloat(70)), (2, CGFloat(560))] {
-            let card = UIBezierPath(roundedRect: CGRect(x: x0, y: 60, width: 450, height: 130), cornerRadius: 30)
+        // The players: one at the top, one at the bottom.
+        for (color, rect) in [(3 - bottomColor, Self.topCard), (bottomColor, Self.bottomCard)] {
+            let card = UIBezierPath(roundedRect: rect, cornerRadius: 32)
             Self.card.setFill(); card.fill()
             Self.cardLine.setStroke(); card.lineWidth = 2; card.stroke()
-            stones[color]?.draw(in: chip(CGPoint(x: x0 + 62, y: 125), radius: 34))
-            text(name(color), Self.rounded(44, .bold), Self.ink, CGRect(x: x0 + 116, y: 70, width: 230, height: 56))
-            text(color == 1 ? "Black" : "White", Self.rounded(28, .medium), Self.muted, CGRect(x: x0 + 116, y: 128, width: 200, height: 40))
-            text("\(pos.captures[color] ?? 0)", Self.rounded(44, .bold), Self.ink, CGRect(x: x0 + 300, y: 70, width: 120, height: 56), align: .right)
-            text("captured", Self.rounded(28, .medium), Self.muted, CGRect(x: x0 + 260, y: 128, width: 160, height: 40), align: .right)
+            let x0 = rect.minX, y0 = rect.minY
+            stones[color]?.draw(in: chip(CGPoint(x: x0 + 66, y: y0 + 65), radius: 38))
+            text(name(color), Self.rounded(46, .bold), Self.ink, CGRect(x: x0 + 124, y: y0 + 12, width: 560, height: 58))
+            text(color == 1 ? "Black" : "White", Self.rounded(28, .medium), Self.muted, CGRect(x: x0 + 124, y: y0 + 72, width: 300, height: 40))
+            text("\(pos.captures[color] ?? 0)", Self.rounded(46, .bold), Self.ink, CGRect(x: rect.maxX - 230, y: y0 + 12, width: 200, height: 58), align: .right)
+            text("captured", Self.rounded(28, .medium), Self.muted, CGRect(x: rect.maxX - 230, y: y0 + 72, width: 200, height: 40), align: .right)
         }
-        text("GoTime", Self.rounded(28, .semibold), Self.accent, CGRect(x: W - 300, y: 8, width: 260, height: 40), align: .right)
+        text("GoTime", Self.rounded(28, .semibold), Self.accent, CGRect(x: W - 300, y: 18, width: 260, height: 40), align: .right)
 
         // The board.
         let o = boardOrigin, side = geo.side, n = replay.size
@@ -133,39 +145,55 @@ struct ReplayArt {
         }
         g.restoreGState()
 
-        if beat.kind == .chat, let msg = beat.message { bubble(msg) }
+        if beat.kind == .chat, let msg = beat.message { bubble(msg, top: msg.color != bottomColor) }
 
         // The caption.
         let (big, small) = caption(beat)
         let headline = beat.kind == .title || beat.kind == .result
-        text(big, Self.rounded(headline ? 64 : 44, .bold), Self.ink, CGRect(x: 40, y: headline ? 1205 : 1215, width: W - 80, height: 80), align: .center)
+        text(big, Self.rounded(headline ? 60 : 44, .bold), Self.ink, CGRect(x: 40, y: Self.captionY, width: W - 80, height: 74), align: .center)
         if !small.isEmpty {
-            text(small, Self.rounded(34, .semibold), Self.muted, CGRect(x: 40, y: 1290, width: W - 80, height: 46), align: .center)
+            text(small, Self.rounded(32, .semibold), Self.muted, CGRect(x: 40, y: Self.captionY + 66, width: W - 80, height: 44), align: .center)
         }
     }
 
-    /// A message laid over the lower part of the board, with who said it.
-    private func bubble(_ m: ChatMessage) {
-        let width: CGFloat = 900, inset: CGFloat = 30
-        let body = Self.rounded(42, .semibold)
+    /// A message in a bubble beside its sender's card (below the top card, or above the bottom one), its tail
+    /// pointing at their stone. Black's bubbles are dark, White's are cream. Long messages get smaller type.
+    private func bubble(_ m: ChatMessage, top: Bool) {
+        let zone = top ? Self.topTalk : Self.bottomTalk
+        let inset: CGFloat = 30, tail: CGFloat = 22
+        let white = m.color == 2
+        let fill = white ? Self.rgb(0xf4efe4) : Self.rgb(0x0f0c09)
+        let ink = white ? Self.rgb(0x1d160d) : Self.ink
         let para = NSMutableParagraphStyle(); para.lineBreakMode = .byWordWrapping
-        let attrs: [NSAttributedString.Key: Any] = [.font: body, .foregroundColor: Self.ink, .paragraphStyle: para]
-        let textWidth = width - 2 * inset
-        let bounds = (m.text as NSString).boundingRect(with: CGSize(width: textWidth, height: 420), options: [.usesLineFragmentOrigin], attributes: attrs, context: nil)
-        let textHeight = min(ceil(bounds.height), 420)
-        let height = inset + 44 + 10 + textHeight + inset
-        let rect = CGRect(x: (Self.size.width - width) / 2, y: boardOrigin.y + geo.side - 30 - height, width: width, height: height)
-        let path = UIBezierPath(roundedRect: rect, cornerRadius: 30)
-        UIColor(red: 20 / 255, green: 16 / 255, blue: 11 / 255, alpha: 0.93).setFill(); path.fill()
-        Self.accent.withAlphaComponent(0.55).setStroke(); path.lineWidth = 3; path.stroke()
-        var nameX = rect.minX + inset
-        if let c = m.color, c == 1 || c == 2, let s = stones[c] {
-            s.draw(in: chip(CGPoint(x: nameX + 20, y: rect.minY + inset + 22), radius: 20))
-            nameX += 54
+        let maxText = CGSize(width: zone.width - 2 * inset, height: zone.height - tail - 2 * inset)
+        var font = Self.rounded(46, .semibold), box = CGRect.zero
+        for size in [46, 40, 35, 31, 28] as [CGFloat] {
+            font = Self.rounded(size, .semibold)
+            box = (m.text as NSString).boundingRect(with: CGSize(width: maxText.width, height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin],
+                                                    attributes: [.font: font, .paragraphStyle: para], context: nil)
+            if box.height <= maxText.height { break }
         }
-        text(m.from.isEmpty ? "Someone" : m.from, Self.rounded(32, .bold), Self.accent, CGRect(x: nameX, y: rect.minY + inset, width: width - 2 * inset - 54, height: 44))
-        (m.text as NSString).draw(with: CGRect(x: rect.minX + inset, y: rect.minY + inset + 54, width: textWidth, height: textHeight),
-                                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine], attributes: attrs, context: nil)
+        let w = min(zone.width, max(220, ceil(box.width) + 2 * inset)), h = min(maxText.height, ceil(box.height)) + 2 * inset
+        let x = zone.minX
+        let y = top ? zone.minY + tail : zone.maxY - tail - h
+        let body = CGRect(x: x, y: y, width: w, height: h)
+        let path = UIBezierPath(roundedRect: body, cornerRadius: 34)
+        // The tail, under the sender's stone on the card.
+        let tx = Self.topCard.minX + 66
+        let tailPath = UIBezierPath()
+        if top {
+            tailPath.move(to: CGPoint(x: tx - 20, y: body.minY + 1)); tailPath.addLine(to: CGPoint(x: tx, y: body.minY - tail)); tailPath.addLine(to: CGPoint(x: tx + 20, y: body.minY + 1))
+        } else {
+            tailPath.move(to: CGPoint(x: tx - 20, y: body.maxY - 1)); tailPath.addLine(to: CGPoint(x: tx, y: body.maxY + tail)); tailPath.addLine(to: CGPoint(x: tx + 20, y: body.maxY - 1))
+        }
+        tailPath.close()
+        fill.setFill(); path.fill(); tailPath.fill()
+        (white ? Self.rgb(0xd8d0bd) : Self.accent.withAlphaComponent(0.45)).setStroke()
+        path.lineWidth = 2.5; path.stroke()
+        fill.setFill(); tailPath.fill()
+        (m.text as NSString).draw(with: CGRect(x: body.minX + inset, y: body.minY + inset, width: maxText.width, height: h - 2 * inset),
+                                  options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+                                  attributes: [.font: font, .foregroundColor: ink, .paragraphStyle: para], context: nil)
     }
 
     /// Where to draw a stone image so its disc (not its shadow margin) has this radius.
