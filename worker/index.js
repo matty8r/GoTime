@@ -79,6 +79,14 @@ export default {
       return json({ ok: r.ok }, r.ok ? 200 : 400);
     }
 
+    if (sub === '/api/push/status') { // lets an app check its own registration and the last answer Apple gave
+      if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
+      const b = await readJson(req);
+      if (!validId(b.id)) return json({ error: 'bad id' }, 400);
+      const r = await clientFor(env, 'c:' + b.id).fetch('https://client/status', { method: 'POST', body: '{}' });
+      return new Response(r.body, { headers: { 'Content-Type': 'application/json' } });
+    }
+
     if (sub === '/api/transfer') {
       if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       const b = await readJson(req);
@@ -251,6 +259,9 @@ export class GoClient {
         await st.put('apns', devs.slice(-5));
         return ok();
       }
+      case '/status': {
+        return ok({ apns: ((await st.get('apns')) || []).length, last: (await st.get('apnsLast')) || null });
+      }
       case '/unregister': {
         await st.put('apns', ((await st.get('apns')) || []).filter((d) => d.token !== b.token));
         return ok();
@@ -271,6 +282,7 @@ export class GoClient {
           const results = await Promise.all(devs.map((d) => sendApns(d, payload, this.env).catch(() => ({ status: 0 }))));
           const keep = devs.filter((_, i) => !results[i].gone);
           if (keep.length !== devs.length) await st.put('apns', keep);
+          await st.put('apnsLast', { status: results[0].status, reason: results[0].reason || '', at: Date.now() }); // for /api/push/status
           sent += results.filter((r) => r.status === 200).length;
         }
         return ok({ sent });

@@ -31,6 +31,7 @@ All bodies are JSON. Errors are `{ "error": "message" }` with a 4xx status.
 | `POST /api/push/subscribe`, `/unsubscribe` | Web Push subscription (web only) | `{ ok }` |
 | `POST /api/push/register` | `{ id, kind: "apns", token, sandbox? }` | `{ ok }` — see Push. |
 | `POST /api/push/unregister` | `{ id, kind: "apns", token }` | `{ ok }` |
+| `POST /api/push/status` | `{ id }` | `{ apns: n, last: { status, reason, at } \| null }` — how many iOS devices are registered, and Apple's last answer (`200` ok; `BadDeviceToken` etc.). For debugging. |
 
 `Summary` = `{ room, size, phase, you, turn, moveNumber, opponent, players: {1,2}, winner, touched, vsBot }`.
 `you` is 1 (Black), 2 (White) or 0 (spectator). `vsBot` is `null`, `"basic"` or `"medium"`.

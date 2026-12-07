@@ -18,7 +18,8 @@
   // secret, set with `wrangler secret put` — never committed.
   "vars": {
     "VAPID_PUBLIC": "BPflNg3zQ7AIPuJwHQDPBy7_cWpo7gSG0xxXW4-caC8T7-luk-SsXbdVEXYdoJDCb1hnvkNYnYiyzQHD2-LQ7dM",
-    // iOS app identity (not secret). APNS_KEY_ID and the APNS_KEY secret are added once the push key exists.
+    // iOS app identity and push key id (not secret). The key itself is the APNS_KEY secret.
+    "APNS_KEY_ID": "TVD4YPG8Q5",
     "APPLE_APP_ID": "CG3Q63736Q.com.matty8r.gotime",
     "APNS_TEAM_ID": "CG3Q63736Q",
     "APNS_BUNDLE_ID": "com.matty8r.gotime"
