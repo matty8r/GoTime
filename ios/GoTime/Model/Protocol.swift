@@ -115,10 +115,12 @@ struct GameState: Decodable, Equatable {
     var bot: BotInfo?
     /// Only once the game is over: every move in order as [x, y, colour]; a pass is [-1, -1, colour].
     var moves: [[Int]]?
+    /// Which game in the room this is, when the server says (rematches count up).
+    var game: Int?
 
     enum CodingKeys: String, CodingKey {
         case room, size, komi, board, turn, captures, ko, passes, moveNumber, lastMove, seen, phase, dead, accepts, rematch,
-             result, players, watchers, you, bot, moves
+             result, players, watchers, you, bot, moves, game
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -143,6 +145,7 @@ struct GameState: Decodable, Equatable {
         you = (try? c.decode(Int.self, forKey: .you)) ?? 0
         bot = try? c.decodeIfPresent(BotInfo.self, forKey: .bot)
         moves = try? c.decodeIfPresent([[Int]].self, forKey: .moves)
+        game = try? c.decodeIfPresent(Int.self, forKey: .game)
     }
 
     func stone(_ x: Int, _ y: Int) -> Int { board[y * size + x] }
@@ -159,8 +162,12 @@ struct ChatMessage: Decodable, Identifiable, Equatable {
     var text: String
     var cid: String?
     var system: Bool
+    /// How many moves had been played when it was sent, and which game in the room (rematches count up).
+    /// Older messages have neither.
+    var move: Int?
+    var game: Int?
 
-    enum CodingKeys: String, CodingKey { case id, ts, from, color, text, cid, system }
+    enum CodingKeys: String, CodingKey { case id, ts, from, color, text, cid, system, move, game }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         if let n = try? c.decode(Int.self, forKey: .id) { id = String(n) } else { id = (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString }
@@ -170,6 +177,8 @@ struct ChatMessage: Decodable, Identifiable, Equatable {
         text = (try? c.decode(String.self, forKey: .text)) ?? ""
         cid = try? c.decodeIfPresent(String.self, forKey: .cid)
         system = (try? c.decode(Bool.self, forKey: .system)) ?? false
+        move = try? c.decodeIfPresent(Int.self, forKey: .move)
+        game = try? c.decodeIfPresent(Int.self, forKey: .game)
     }
 }
 

@@ -43,7 +43,7 @@ final class BoardArt {
 
     func stone(_ color: Int) -> UIImage? { color == 1 ? black : white }
 
-    private static func color(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
+    nonisolated static func color(_ hex: UInt32, _ a: CGFloat = 1) -> CGColor {
         UIColor(red: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255, blue: CGFloat(hex & 0xff) / 255, alpha: a).cgColor
     }
 
@@ -58,7 +58,7 @@ final class BoardArt {
         }
     }
 
-    private static func makeWood(_ side: CGFloat) -> UIImage {
+    nonisolated static func makeWood(_ side: CGFloat) -> UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { r in
             let g = r.cgContext
             let space = CGColorSpaceCreateDeviceRGB()
@@ -106,7 +106,7 @@ final class BoardArt {
         }
     }
 
-    private static func makeStone(_ c: Int, _ geo: BoardGeometry) -> UIImage {
+    nonisolated static func makeStone(_ c: Int, _ geo: BoardGeometry) -> UIImage {
         let R = geo.radius, size = 2 * R + 2 * geo.shadowPad, m = size / 2
         return UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { r in
             let g = r.cgContext

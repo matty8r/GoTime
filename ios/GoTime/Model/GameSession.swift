@@ -21,6 +21,8 @@ final class GameSession {
     var resultDismissed = false
     /// Reviewing a finished game: the move whose position is on screen (nil, or the last one, is the final view).
     var reviewIndex: Int?
+    /// The replay film is on screen.
+    var replayOpen = false
     var unread = 0
     var chatOpen = false { didSet { if chatOpen { unread = 0 } } }
     /// Counts chat messages from others, so the strip can flash.

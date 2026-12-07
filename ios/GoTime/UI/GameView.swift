@@ -33,6 +33,9 @@ struct GameView: View {
             ChatSheet(session: session, name: app.name)
         }
         .sheet(isPresented: $showGuide) { GuideView() }
+        .fullScreenCover(isPresented: Binding(get: { session.replayOpen }, set: { session.replayOpen = $0 })) {
+            if let s = session.state, let r = session.replay { ReplayView(state: s, replay: r, chat: session.connection.chat) }
+        }
         .sheet(isPresented: $nudging) {
             if let s = session.state { NudgeComposer(text: nudgeText(s), isPresented: $nudging).ignoresSafeArea() }
         }
@@ -335,6 +338,13 @@ struct ResultCard: View {
                 Button(voted ? "Waiting for opponent…" : "Rematch (swap colours)") { session.connection.rematch(); Haptics.tap() }
                     .buttonStyle(GoButtonStyle(kind: .primary, big: true))
                     .disabled(state.you == 0 || voted)
+                if session.replay != nil {
+                    Button { session.resultDismissed = true; session.replayOpen = true } label: {
+                        Label("Play replay", systemImage: "play.fill")
+                    }
+                    .buttonStyle(GoButtonStyle(big: true))
+                    .accessibilityIdentifier("playReplayFromResult")
+                }
                 Button(session.replay != nil ? "Review the game" : "Look at the board") { session.resultDismissed = true }
                     .buttonStyle(GoButtonStyle(big: true))
             }
@@ -374,6 +384,13 @@ struct ReviewBar: View {
                     .accessibilityValue(replay.label(k, name: state.name))
                 step("chevron.right", "Next move", to: k + 1, enabled: k < replay.count)
                 step("forward.end.fill", "Last move", to: replay.count, enabled: k < replay.count)
+                Button { session.replayOpen = true } label: {
+                    Image(systemName: "play.rectangle.fill").font(.system(size: 17, weight: .bold)).frame(width: 34, height: 30)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Theme.accent)
+                .accessibilityLabel("Play replay")
+                .help("Play replay")
             }
         }
         .padding(.horizontal, 10).padding(.vertical, 6)

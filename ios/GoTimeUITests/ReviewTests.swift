@@ -32,6 +32,19 @@ final class ReviewTests: XCTestCase {
             shot(app, "3 review at the capture")
             app.buttons["Last move"].tap()
             XCTAssertTrue(label.label.hasPrefix("Move 5 of 5"), label.label)
+
+            // The replay: plays on its own, then makes a movie for the share sheet.
+            app.buttons["Play replay"].tap()
+            let frame = app.images["replayFrame"]
+            XCTAssertTrue(frame.waitForExistence(timeout: 10))
+            sleep(1)
+            shot(app, "4 replay playing")
+            app.buttons["Share as a movie"].tap()
+            let sheet = app.otherElements["ActivityListView"]
+            let appeared = sheet.waitForExistence(timeout: 15) || app.buttons["Save Video"].waitForExistence(timeout: 2)
+            shot(app, "5 share sheet")
+            XCTAssertTrue(appeared, "share sheet didn't appear")
+            app.terminate()     // an open share sheet otherwise keeps the run from finishing
         }
     }
 
@@ -49,6 +62,7 @@ final class ReviewTests: XCTestCase {
         try await black.join(); try await white.join()
         try await black.send(["t": "move", "x": 1, "y": 0])
         try await white.send(["t": "move", "x": 0, "y": 0])
+        try await white.send(["t": "chat", "text": "Corner’s mine. Good luck getting it back.", "name": "Bo"])
         try await black.send(["t": "move", "x": 0, "y": 1])      // captures the corner stone
         try await white.send(["t": "pass"])
         try await black.send(["t": "pass"])
@@ -73,7 +87,7 @@ final class ReviewTests: XCTestCase {
             try await task.send(.string(text))
             while true {
                 guard case .string(let s) = try await task.receive() else { continue }
-                if s.contains("\"t\":\"state\"") || s.contains("\"t\":\"illegal\"") { break }
+                if s.contains("\"t\":\"state\"") || s.contains("\"t\":\"illegal\"") || (m["t"] as? String == "chat" && s.contains("\"t\":\"chat\"")) { break }
             }
             try await Task.sleep(for: .milliseconds(250))
         }
