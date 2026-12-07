@@ -183,3 +183,18 @@ test('rejoining your own seat, or a repeat spectator, adds no system chat line',
   r2.join(mk('quiet-client-w'), 'Wes');
   assert.strictEqual(r2.chat.filter((m) => m.system).length, 3, 'still quiet after the room is reloaded');
 });
+
+test('moves are recorded, sent only once the game is over, and survive a reload', () => {
+  const { Room } = require('../lib/room.js');
+  const r = new Room('REVU', 9), a = { id: 'review-client-a1', send() {} }, b = { id: 'review-client-b1', send() {} };
+  r.join(a, 'A'); r.join(b, 'B');
+  r.handle(a, { t: 'move', x: 1, y: 0 }); r.handle(b, { t: 'pass' }); r.handle(a, { t: 'move', x: 2, y: 2 });
+  assert.deepStrictEqual(r.moves, [[1, 0, 1], [-1, -1, 2], [2, 2, 1]]);
+  assert.strictEqual(r.snapshot(a.id).moves, undefined, 'not revealed mid-game');
+  r.handle(b, { t: 'resign' });
+  assert.deepStrictEqual(r.snapshot(b.id).moves, [[1, 0, 1], [-1, -1, 2], [2, 2, 1]]);
+  const r2 = Room.deserialize(JSON.parse(JSON.stringify(r.serialize())));
+  assert.deepStrictEqual(r2.snapshot(a.id).moves.length, 3);
+  r.handle(a, { t: 'rematch' }); r.handle(b, { t: 'rematch' });
+  assert.deepStrictEqual(r.moves, [], 'a rematch starts a fresh record');
+});

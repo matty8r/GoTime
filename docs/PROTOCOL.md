@@ -84,6 +84,10 @@ Send `{t:"ping"}` every ~25 s to keep the connection alive, and reconnect with b
   result       null | { winner, reason: "score"|"resign", black, white, komi, margin }
   players      { "1": …, "2": … }  an object keyed by colour; each null or { name, online, bot? }
   watchers     number of spectators
+  moves        only when phase is "done": every move in order, as [x, y, colour]; a pass is [-1, -1, colour].
+               Replay them from an empty board (colours alternate, Black first) to scrub through the game.
+               Absent for games that were already under way before this field existed — check that the replay ends
+               on the final `board`, and hide the scrubber if it doesn't.
   you          your colour (0 = spectator)
   bot          null | { level, color, name }   when one seat is the computer
   ```

@@ -103,6 +103,17 @@
 
     <div id="statusRow"><div id="status"></div><button id="resignLink" class="rlink" type="button" hidden>Resign</button></div>
 
+    <div id="review" hidden>
+      <div id="reviewLabel"></div>
+      <div class="rv-row">
+        <button id="rvStart" type="button" aria-label="First move">⏮</button>
+        <button id="rvBack" type="button" aria-label="Back one move">◀</button>
+        <input id="rvSlider" type="range" min="0" max="0" step="1" value="0" aria-label="Move">
+        <button id="rvFwd" type="button" aria-label="Forward one move">▶</button>
+        <button id="rvEnd" type="button" aria-label="Last move">⏭</button>
+      </div>
+    </div>
+
     <div id="strip">
       <button id="stripMsg" type="button" aria-label="Open chat"><b class="sf"></b><span class="st"></span></button>
       <form id="stripForm" autocomplete="off">
@@ -134,7 +145,7 @@
         <h2 id="resTitle"></h2>
         <p id="resBody"></p>
         <button id="rematchBtn" class="btn primary big" type="button">Rematch</button>
-        <button id="resCloseBtn" class="btn" type="button">Look at the board</button>
+        <button id="resCloseBtn" class="btn" type="button">Review the game</button>
       </div>
     </div>
 

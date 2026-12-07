@@ -269,10 +269,62 @@ function game() {
 const me = () => (S && S.you) || 0;
 const myTurn = () => S && S.phase === 'play' && me() && S.turn === me();
 
+
+/* ───────────────────────── game review ───────────────────────── */
+// Once a game is over the server sends every move; we replay them locally so you can scrub through.
+let rvIdx = null;        // null = the live (final) position
+let replayCache = null;
+function replay() {
+  if (!S || S.phase !== 'done' || !Array.isArray(S.moves) || !S.moves.length) return null;
+  const key = S.room + ':' + S.moves.length + ':' + S.size;
+  if (replayCache && replayCache.key === key) return replayCache.states;
+  let st = Go.newGame(S.size, S.komi), ok = true; const states = [st];
+  for (const [x, y, c] of S.moves) {
+    if (st.turn !== c) { ok = false; break; }
+    const r = x < 0 ? { ok: true, state: Go.pass(st) } : Go.play(st, x, y);
+    if (!r.ok) { ok = false; break; }
+    st = r.state; states.push(st);
+  }
+  if (ok && states[states.length - 1].board.join() !== S.board.join()) ok = false; // older game without a full record
+  replayCache = { key, states: ok ? states : null };
+  return replayCache.states;
+}
+// What the board is showing: the live position, or an earlier one while reviewing.
+function viewState() {
+  const st = rvIdx !== null && replay();
+  if (!st || rvIdx >= st.length - 1) return { board: S.board, lastMove: S.lastMove, captures: S.captures, ko: S.ko, dead: S.dead, rv: false };
+  const g = st[rvIdx];
+  return { board: g.board, lastMove: g.lastMove, captures: g.captures, ko: -1, dead: [], rv: true };
+}
+function setReview(i) {
+  const st = replay(); if (!st) return;
+  i = Math.max(0, Math.min(st.length - 1, i));
+  rvIdx = i >= st.length - 1 ? null : i;
+  anims = []; ui(); requestDraw(); haptic(4);
+}
+function paintReview() {
+  const st = S && S.phase === 'done' && resultDismissed ? replay() : null;
+  $('#review').hidden = !st;
+  if (!st) { rvIdx = null; return; }
+  const last = st.length - 1, i = rvIdx === null ? last : rvIdx, sl = $('#rvSlider');
+  sl.max = last; sl.value = i;
+  const lm = st[i].lastMove;
+  const what = i === 0 ? 'Empty board' : lm.pass ? `${nameOf(lm.color)} passed` : `${nameOf(lm.color)} played ${Go.coord(S.size, lm.x, lm.y)}`;
+  $('#reviewLabel').innerHTML = `Move ${i} of ${last} <small>· ${what.replace(/</g, '&lt;')}</small>`;
+  $('#rvStart').disabled = $('#rvBack').disabled = i === 0;
+  $('#rvFwd').disabled = $('#rvEnd').disabled = i === last;
+}
+$('#rvSlider').addEventListener('input', (e) => setReview(Number(e.target.value)));
+$('#rvStart').addEventListener('click', () => setReview(0));
+$('#rvBack').addEventListener('click', () => setReview((rvIdx === null ? replay().length - 1 : rvIdx) - 1));
+$('#rvFwd').addEventListener('click', () => setReview((rvIdx === null ? replay().length - 1 : rvIdx) + 1));
+$('#rvEnd').addEventListener('click', () => setReview(Infinity));
+
 function onState(s) {
   const old = S;
   const fresh = !old || old.room !== s.room;
   S = s; gameLike = null; pending = false;
+  if (!old || old.room !== s.room || s.phase !== 'done') rvIdx = null;
   intent = { room: s.room };
   rememberGame(s);
 
@@ -473,8 +525,9 @@ function draw(now = performance.now()) {
   g.drawImage(bgCache, 0, 0, side, side);
   drawGrid(g);
 
-  const n = S.size, scoring = S.phase === 'scoring' || (S.phase === 'done' && S.result && S.result.reason === 'score');
-  const dead = new Set(S.dead);
+  const V = viewState();
+  const n = S.size, scoring = !V.rv && (S.phase === 'scoring' || (S.phase === 'done' && S.result && S.result.reason === 'score'));
+  const dead = new Set(V.dead);
   let sc = null;
   if (scoring) sc = Go.score(game(), dead);
 
@@ -488,7 +541,7 @@ function draw(now = performance.now()) {
   // territory
   if (sc) {
     for (let i = 0; i < n * n; i++) {
-      if ((S.board[i] === 0 || dead.has(i)) && sc.owner[i]) {
+      if ((V.board[i] === 0 || dead.has(i)) && sc.owner[i]) {
         const [px, py] = pt(i % n, (i / n) | 0), h = cell * 0.17;
         g.fillStyle = sc.owner[i] === 1 ? 'rgba(15,10,5,.85)' : 'rgba(255,252,240,.95)';
         g.strokeStyle = 'rgba(40,22,6,.5)'; g.lineWidth = 1;
@@ -500,7 +553,7 @@ function draw(now = performance.now()) {
   // stones
   const placing = new Map(anims.filter((a) => a.k === 'place').map((a) => [a.i, a]));
   for (let i = 0; i < n * n; i++) {
-    const c = S.board[i]; if (!c) continue;
+    const c = V.board[i]; if (!c) continue;
     const [px, py] = pt(i % n, (i / n) | 0);
     const an = placing.get(i);
     if (an) {
@@ -520,8 +573,8 @@ function draw(now = performance.now()) {
   }
 
   // last-move ring
-  const lm = S.lastMove;
-  if (lm && !lm.pass && S.board[lm.y * n + lm.x]) {
+  const lm = V.lastMove;
+  if (lm && !lm.pass && V.board[lm.y * n + lm.x]) {
     const [px, py] = pt(lm.x, lm.y);
     g.save(); g.lineWidth = Math.max(1.6, cell * 0.09);
     g.strokeStyle = lm.color === 1 ? 'rgba(240,190,100,.95)' : 'rgba(190,100,20,.95)';
@@ -529,8 +582,8 @@ function draw(now = performance.now()) {
   }
 
   // ko marker
-  if (S.phase === 'play' && S.ko >= 0 && S.board[S.ko] === 0) {
-    const [px, py] = pt(S.ko % n, (S.ko / n) | 0), h = cell * 0.2;
+  if (S.phase === 'play' && V.ko >= 0 && V.board[V.ko] === 0) {
+    const [px, py] = pt(V.ko % n, (V.ko / n) | 0), h = cell * 0.2;
     g.save(); g.strokeStyle = 'rgba(190,40,20,.9)'; g.lineWidth = Math.max(1.6, cell * 0.09); g.setLineDash([cell * 0.14, cell * 0.1]);
     g.strokeRect(px - h, py - h, h * 2, h * 2); g.restore();
   }
@@ -663,7 +716,7 @@ function fillPlayer(el, color) {
     const d = document.createElement('span'); d.className = 'dot' + (p.online ? '' : ' off'); sub.appendChild(d);
     sub.appendChild(document.createTextNode(`${NAMES[color]} · ${p.bot ? 'computer' : p.online ? 'online' : 'away'}`));
   } else sub.textContent = NAMES[color];
-  $('.capn', el).textContent = S.captures[color];
+  $('.capn', el).textContent = viewState().captures[color];
   el.classList.toggle('turn', S.phase === 'play' && S.turn === color);
 }
 
@@ -707,6 +760,7 @@ function ui() {
     const iVoted = S.rematch.includes(me());
     mainTxt = iVoted ? 'Waiting for ' + nm(Go.opp(me())) : 'Rematch'; mainOn = !!me() && !iVoted;
   }
+  if (rvIdx !== null && replay()) status = `Reviewing the game <small>· slide to the end to see the result</small>`;
   st.innerHTML = status;
   L.textContent = leftTxt; L.disabled = !leftOn;
   M.textContent = mainTxt; M.disabled = !mainOn;
@@ -715,6 +769,7 @@ function ui() {
   $('#menu [data-act=resign]').hidden = !canResign; $('#resignLink').hidden = !canResign;
   $('#menu [data-act=sound]').textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
 
+  paintReview();
   // result overlay
   const showRes = S.phase === 'done' && !resultDismissed;
   $('#result').hidden = !showRes;
@@ -786,7 +841,7 @@ $('#mainBtn').addEventListener('click', () => {
   else if (S.phase === 'done') send({ t: 'rematch' });
 });
 $('#rematchBtn').addEventListener('click', () => send({ t: 'rematch' }));
-$('#resCloseBtn').addEventListener('click', () => { resultDismissed = true; ui(); });
+$('#resCloseBtn').addEventListener('click', () => { resultDismissed = true; ui(); requestDraw(); });
 
 const menu = $('#menu');
 $('#moreBtn').addEventListener('click', (e) => { e.stopPropagation(); menu.hidden = !menu.hidden; ui(); });
