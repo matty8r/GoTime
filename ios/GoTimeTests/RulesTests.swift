@@ -1,0 +1,44 @@
+import XCTest
+@testable import GoTime
+
+/// The Swift rules must agree with shared/go.js. These numbers come from running go.js itself.
+final class RulesTests: XCTestCase {
+    let moves = [(2, 2), (3, 2), (3, 3), (4, 3), (2, 4), (3, 4), (1, 3), (2, 3)]
+    let goJSHashes = ["ip9q9o-fnbpi5", "rdwsjd-gdws34", "ty65p1-1daspgf", "62kpjr-tvaghy", "1sb7zp3-10jk2mj", "1ji3nff-1vwun6n", "5qfqo6-1mdnl06", "1o3jt11-wozrpp", "9zcztz-1blekrk"]
+
+    func testHashMatchesGoJS() {
+        var rules = Rules(size: 9, board: Array(repeating: 0, count: 81))
+        XCTAssertEqual(Rules.hash(rules.board), goJSHashes[0])
+        for (k, (x, y)) in moves.enumerated() {
+            guard case .success(let p) = rules.play(x, y) else { return XCTFail("move \(k) refused") }
+            rules.board = p.board; rules.ko = p.ko; rules.turn = 3 - rules.turn; rules.seen.insert(Rules.hash(p.board))
+            XCTAssertEqual(Rules.hash(p.board), goJSHashes[k + 1], "after move \(k)")
+        }
+        // White just captured at D6 (3,3); Black may not retake at once.
+        XCTAssertEqual(rules.ko, 30)
+        if case .failure(let r) = rules.play(3, 3) { XCTAssertEqual(r.code, "ko") } else { XCTFail("ko retake allowed") }
+        let s = rules.score(dead: [])
+        XCTAssertEqual(s.black, 3); XCTAssertEqual(s.white, 5)
+        XCTAssertEqual(s.winner, 2); XCTAssertEqual(s.margin, 9.5)
+    }
+
+    func testOccupiedAndSuicide() {
+        // A white stone in the corner with black on both sides: White playing into (0,0) is suicide.
+        var b = Array(repeating: 0, count: 81)
+        b[1] = 1; b[9] = 1
+        let r = Rules(size: 9, board: b, turn: 2)
+        if case .failure(let e) = r.play(0, 0) { XCTAssertEqual(e.code, "suicide") } else { XCTFail() }
+        if case .failure(let e) = r.play(1, 0) { XCTAssertEqual(e.code, "occupied") } else { XCTFail() }
+    }
+
+    func testStateDecodes() throws {
+        let json = """
+        {"t":"state","room":"ABCD","size":9,"komi":6.5,"board":[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],"turn":1,"captures":{"1":0,"2":2},
+         "ko":-1,"passes":0,"moveNumber":0,"lastMove":null,"seen":[],"phase":"waiting","dead":[],"accepts":[],"rematch":[],
+         "result":null,"players":{"1":{"name":"Matt","online":true},"2":null},"watchers":0,"you":1,"bot":null,"later":"ignored"}
+        """
+        guard case .state(let s) = ServerMessage.decode(Data(json.utf8)) else { return XCTFail("no state") }
+        XCTAssertEqual(s.room, "ABCD"); XCTAssertEqual(s.captures[2], 2); XCTAssertEqual(s.players[1]?.name, "Matt")
+        XCTAssertNil(s.players[2]); XCTAssertEqual(s.phase, .waiting); XCTAssertEqual(s.komi, 6.5)
+    }
+}

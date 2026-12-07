@@ -1,0 +1,62 @@
+name: GoTime
+options:
+  bundleIdPrefix: com.matty8r
+  deploymentTarget:
+    iOS: "18.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    DEVELOPMENT_TEAM: CG3Q63736Q
+    CODE_SIGN_STYLE: Automatic
+targets:
+  GoTime:
+    type: application
+    platform: iOS
+    sources: [GoTime]
+    info:
+      path: GoTime/Info.plist
+      properties:
+        CFBundleDisplayName: GoTime
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+        UIBackgroundModes: [remote-notification]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIUserInterfaceStyle: Dark
+        ITSAppUsesNonExemptEncryption: false
+        LSApplicationCategoryType: public.app-category.board-games
+    entitlements:
+      path: GoTime/GoTime.entitlements
+      properties:
+        aps-environment: development
+        com.apple.developer.associated-domains: ["applinks:branchesthreads.com"]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.matty8r.gotime
+        PRODUCT_NAME: GoTime
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        TARGETED_DEVICE_FAMILY: "1,2"
+  GoTimeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources: [GoTimeTests]
+    dependencies:
+      - target: GoTime
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.matty8r.gotime.tests
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/GoTime.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/GoTime"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+schemes:
+  GoTime:
+    build:
+      targets:
+        GoTime: all
+        GoTimeTests: [test]
+    test:
+      targets: [GoTimeTests]
