@@ -52,11 +52,23 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.matty8r.gotime.tests
         TEST_HOST: "$(BUILT_PRODUCTS_DIR)/GoTime.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/GoTime"
         BUNDLE_LOADER: "$(TEST_HOST)"
+  GoTimeUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [GoTimeUITests]
+    dependencies:
+      - target: GoTime
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: com.matty8r.gotime.uitests
+        TEST_TARGET_NAME: GoTime
 schemes:
   GoTime:
     build:
       targets:
         GoTime: all
         GoTimeTests: [test]
+        GoTimeUITests: [test]
     test:
-      targets: [GoTimeTests]
+      targets: [GoTimeTests, GoTimeUITests]

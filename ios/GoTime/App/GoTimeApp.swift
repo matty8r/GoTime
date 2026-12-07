@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct GoTimeApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     @State private var app = AppModel()
     @Environment(\.scenePhase) private var phase
 
@@ -10,12 +11,17 @@ struct GoTimeApp: App {
             RootView()
                 .environment(app)
                 .preferredColorScheme(.dark)
+                .onAppear { Push.shared.app = app }
                 .onOpenURL { app.handle(url: $0) }
                 .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
                     if let url = activity.webpageURL { app.handle(url: url) }
                 }
         }
-        .onChange(of: phase) { _, p in app.setForeground(p == .active) }
+        .onChange(of: phase) { _, p in
+            // Only a real trip to the background counts as away: a permission alert makes the app briefly inactive.
+            if p == .active { app.setForeground(true); Task { await Push.shared.refresh() } }
+            else if p == .background { app.setForeground(false) }
+        }
     }
 }
 

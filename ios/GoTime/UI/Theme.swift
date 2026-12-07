@@ -34,6 +34,8 @@ struct GoButtonStyle: ButtonStyle {
     enum Kind { case plain, primary, danger }
     var kind: Kind = .plain
     var big = false
+    /// Stretch to the width it's offered.
+    var stretch = false
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
@@ -44,7 +46,7 @@ struct GoButtonStyle: ButtonStyle {
             .lineLimit(1)
             .minimumScaleFactor(0.7)
             .padding(.horizontal, 14)
-            .frame(maxWidth: big ? .infinity : nil, minHeight: big ? 56 : 50)
+            .frame(maxWidth: big || stretch ? .infinity : nil, minHeight: big ? 56 : 50)
             .background(fill, in: RoundedRectangle(cornerRadius: big ? 18 : 16, style: .continuous))
             .overlay(alignment: .top) {
                 RoundedRectangle(cornerRadius: big ? 18 : 16, style: .continuous)

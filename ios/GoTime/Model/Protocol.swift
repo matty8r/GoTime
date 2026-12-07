@@ -229,7 +229,7 @@ enum ServerMessage {
     case chatlog([ChatMessage])
     case chat(ChatMessage)
     case illegal(code: String, message: String, x: Int?, y: Int?)
-    case error(message: String, fatal: Bool)
+    case error(message: String, fatal: Bool, room: String?)
     case other
 
     static func decode(_ data: Data) -> ServerMessage? {
@@ -255,9 +255,9 @@ enum ServerMessage {
             let i = try? d.decode(I.self, from: data)
             return .illegal(code: i?.code ?? "", message: i?.message ?? "That move isn’t allowed.", x: i?.x, y: i?.y)
         case "error":
-            struct E: Decodable { var message: String?; var fatal: Bool? }
+            struct E: Decodable { var message: String?; var fatal: Bool?; var room: String? }
             let e = try? d.decode(E.self, from: data)
-            return .error(message: e?.message ?? "Something went wrong.", fatal: e?.fatal ?? false)
+            return .error(message: e?.message ?? "Something went wrong.", fatal: e?.fatal ?? false, room: e?.room)
         default:
             return .other    // unknown messages are ignored: the protocol only grows within a version
         }

@@ -117,7 +117,8 @@ final class GameConnection {
     func setForeground(_ isForeground: Bool) {
         foreground = isForeground
         if isForeground {
-            if !connected || task == nil { if active { connect() } } else { send(["t": "here"]) }
+            // Back from the background: rejoin if the socket died, else say we're here and ask for the latest state.
+            if !connected || task == nil { if active { connect() } } else { send(["t": "here"]); send(["t": "sync"]) }
         } else {
             send(["t": "away"])
         }
@@ -151,8 +152,9 @@ final class GameConnection {
             onEvent?(.chat(msg))
         case .illegal(let code, let message, let x, let y):
             onEvent?(.illegal(code: code, message: message, x: x, y: y))
-        case .error(let message, let fatal):
-            if fatal { close(); onEvent?(.fatal(message)) } else { onEvent?(.notice(message)) }
+        case .error(let message, let fatal, let about):
+            // A fatal error about another game (the server says which, when it knows) isn't ours to act on.
+            if fatal, about == nil || about == room { close(); onEvent?(.fatal(message)) } else { onEvent?(.notice(message)) }
         case .other:
             break
         }
