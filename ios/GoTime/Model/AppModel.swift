@@ -9,8 +9,8 @@ final class AppModel {
     private(set) var games: [GameSummary] = Prefs.games
     private(set) var session: GameSession?
     var lobbyError: String?
-    /// A game someone invited us to before we had a name: shown in the lobby's code field.
-    var invitedRoom: String?
+    /// A game someone invited us to by link: shown on its own screen until joined or turned down.
+    var invite: Invite?
     var busy = false
 
     @ObservationIgnored private var refreshing = false
@@ -37,7 +37,7 @@ final class AppModel {
         guard code.count == 4 else { lobbyError = "Game codes are 4 letters."; return }
         let room = String(code)
         if session?.room == room { return }
-        guard needName() else { invitedRoom = room; return }
+        guard needName() else { return }
         session?.leave()
         let s = GameSession(room: room, name: name, app: self)
         session = s
@@ -75,18 +75,44 @@ final class AppModel {
     // MARK: Links and notifications
 
     /// An invite link (https://branchesthreads.com/go/?r=ABCD), or a gotime:// link.
+    /// A game you're already in opens straight away; a new one shows the invite screen first.
     func handle(url: URL) {
         guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
               let r = items.first(where: { $0.name == "r" })?.value else { return }
         let room = r.uppercased().filter { $0.isLetter }
         guard room.count == 4 else { return }
-        if Prefs.name.isEmpty {
-            invitedRoom = room
-            leaveGame()
-            lobbyError = "You’ve been invited to game \(room) — enter your name and tap Join."
-        } else {
-            open(room)
+        if session?.room == room { invite = nil; return }
+        if games.contains(where: { $0.room == room && $0.you != 0 }) && !Prefs.name.isEmpty { invite = nil; open(room); return }
+        showInvite(room)
+    }
+
+    func showInvite(_ room: String) {
+        lobbyError = nil
+        invite = Invite(room: room)
+        Task {
+            do {
+                let (found, missing) = try await API.games(id: id, rooms: [room])
+                guard invite?.room == room else { return }
+                if missing.contains(room) { invite?.state = .missing }
+                else if let g = found.first { invite?.state = .found(g) }
+                else { invite?.state = .unknown }
+            } catch {
+                guard invite?.room == room else { return }
+                invite?.state = .unknown
+            }
         }
+    }
+
+    /// Sits down in the invited game (or watches it, if it's full or over).
+    func acceptInvite() {
+        guard let room = invite?.room, needName() else { return }
+        invite = nil
+        open(room)
+    }
+
+    func declineInvite() {
+        invite = nil
+        lobbyError = nil
     }
 
     // MARK: Foreground and background
@@ -153,4 +179,17 @@ final class AppModel {
         await refreshGames()
         Push.shared.registerAgain()
     }
+}
+
+/// A game someone sent us a link to, and what the server says about it.
+struct Invite: Equatable {
+    enum State: Equatable { case loading, found(GameSummary), missing, unknown }
+    var room: String
+    var state: State = .loading
+
+    /// Who sent it: the one player already sitting down.
+    var host: String? { if case .found(let g) = state { g.title } else { nil } }
+    var game: GameSummary? { if case .found(let g) = state { g } else { nil } }
+    /// Open for us to sit down: nobody has taken the second seat yet.
+    var seatOpen: Bool { game.map { $0.phase == "waiting" && $0.vsBot == nil } ?? true }
 }
