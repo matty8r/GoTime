@@ -55,6 +55,7 @@ Send `{t:"ping"}` every ~25 s to keep the connection alive, and reconnect with b
 | `resume` | | Scoring: go back to play (e.g. passed too early). |
 | `rematch` | | After the game: vote. Both votes start a new game with colours swapped. |
 | `chat` | `text` (≤ 300), `name` | Send a chat message. |
+| `sync` | | Ask for a fresh `state` for this connection only (no rejoin, no broadcast). |
 | `away` / `here` | | App backgrounded / foregrounded. While `away`, you count as offline for push and "online" dots. |
 | `ping` | | Keep-alive. |
 
@@ -88,7 +89,7 @@ Send `{t:"ping"}` every ~25 s to keep the connection alive, and reconnect with b
   ```
 * `illegal` `{ code, message, x?, y? }` — your move/pass was refused. `code` is one of
   `off`, `occupied`, `suicide`, `ko`, `waiting`, `phase`, `spectator`, `turn`. `message` is plain English, safe to show.
-* `error` `{ message, fatal? }` — `fatal: true` means the game doesn't exist; go back to the lobby and forget the code.
+* `error` `{ message, fatal?, room? }` — `fatal: true` means the game doesn't exist; go back to the lobby and forget the code. `room` is the code the error is about (when known), so a client can ignore errors for a game it has already left.
 
 ### Phases
 

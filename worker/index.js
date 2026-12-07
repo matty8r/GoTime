@@ -175,11 +175,11 @@ export class GoRoom {
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
     const { 0: client, 1: server } = new WebSocketPair();
     server.accept();
-    this.attach(server);
+    this.attach(server, (url.searchParams.get('r') || '').toUpperCase());
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  attach(ws) {
+  attach(ws, code) {
     const conn = { id: null, send: (o) => { try { ws.send(JSON.stringify(o)); } catch {} } };
     let joined = false;
     ws.addEventListener('message', async (ev) => {
@@ -187,7 +187,7 @@ export class GoRoom {
       let msg; try { msg = JSON.parse(ev.data); } catch { return; }
       if (!msg || typeof msg.t !== 'string') return;
       if (!this.room) {
-        conn.send({ t: 'error', fatal: true, message: 'No game found with that code.' });
+        conn.send({ t: 'error', fatal: true, room: code, message: 'No game found with that code.' });
         return ws.close(1000, 'no such room');
       }
       if (msg.t === 'join') {

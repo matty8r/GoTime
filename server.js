@@ -107,7 +107,7 @@ wss.on('connection', (ws) => {
       if (conn.room) conn.room.leave(conn);
       conn.id = id;
       const room = rooms.get(msg.room);
-      if (!room) return conn.send({ t: 'error', fatal: true, message: `No game found with code ${String(msg.room || '').toUpperCase().slice(0, 6)}.` });
+      if (!room) return conn.send({ t: 'error', fatal: true, room: String(msg.room || '').toUpperCase().slice(0, 6), message: `No game found with code ${String(msg.room || '').toUpperCase().slice(0, 6)}.` });
       conn.room = room;
       room.join(conn, msg.name);
       return;

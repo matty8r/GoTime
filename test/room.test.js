@@ -154,3 +154,16 @@ test('join announces the protocol version before anything else', () => {
   assert.strictEqual(got[0].t, 'hello');
   assert.strictEqual(got[0].proto, PROTOCOL);
 });
+
+test('sync returns a fresh state to just the asker', () => {
+  const { Room } = require('../lib/room.js');
+  const r = new Room('SYNC', 9), a = [], b = [];
+  const ca = { id: 'sync-client-a1', send: (o) => a.push(o) }, cb = { id: 'sync-client-b1', send: (o) => b.push(o) };
+  r.join(ca, 'A'); r.join(cb, 'B');
+  const na = a.length, nb = b.length;
+  r.handle(ca, { t: 'sync' });
+  assert.strictEqual(a.length, na + 1);
+  assert.strictEqual(a[a.length - 1].t, 'state');
+  assert.strictEqual(a[a.length - 1].you, 1);
+  assert.strictEqual(b.length, nb, 'the other player is not disturbed');
+});
