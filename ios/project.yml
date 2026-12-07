@@ -22,6 +22,7 @@ targets:
         UILaunchScreen:
           UIColorName: LaunchBackground
         UIBackgroundModes: [remote-notification]
+        ITSAppUsesNonExemptEncryption: false
         NSPhotoLibraryAddUsageDescription: GoTime saves game replays you make to your photo library when you choose Save Video.
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
