@@ -167,3 +167,19 @@ test('sync returns a fresh state to just the asker', () => {
   assert.strictEqual(a[a.length - 1].you, 1);
   assert.strictEqual(b.length, nb, 'the other player is not disturbed');
 });
+
+test('rejoining your own seat, or a repeat spectator, adds no system chat line', () => {
+  const { Room } = require('../lib/room.js');
+  const r = new Room('QUIE', 9), mk = (id) => ({ id, send() {} });
+  const lines = () => r.chat.filter((m) => m.system).map((m) => m.text);
+  r.join(mk('quiet-client-a'), 'Ann'); r.join(mk('quiet-client-b'), 'Bo');
+  assert.deepStrictEqual(lines(), ['Ann sits down as Black.', 'Bo sits down as White.']);
+  for (let i = 0; i < 3; i++) { r.join(mk('quiet-client-a'), 'Ann'); r.join(mk('quiet-client-b'), 'Bo'); }
+  assert.strictEqual(lines().length, 2, 'rejoins are silent');
+  r.join(mk('quiet-client-w'), 'Wes'); r.join(mk('quiet-client-w'), 'Wes');
+  assert.strictEqual(lines().length, 3);
+  assert.strictEqual(lines()[2], 'Wes is watching.');
+  const r2 = Room.deserialize(JSON.parse(JSON.stringify(r.serialize())));
+  r2.join(mk('quiet-client-w'), 'Wes');
+  assert.strictEqual(r2.chat.filter((m) => m.system).length, 3, 'still quiet after the room is reloaded');
+});
