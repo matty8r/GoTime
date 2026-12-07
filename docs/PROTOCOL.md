@@ -64,8 +64,12 @@ Send `{t:"ping"}` every ~25 s to keep the connection alive, and reconnect with b
 * `hello` `{ proto }` — first message after `join`. `proto` is this document's major version (1).
 * `chatlog` `{ msgs: [Chat…] }` — chat history (newest last, ≤ 100), sent once after joining.
 * `chat` `{ msg: Chat }` — one new message.
-  `Chat` = `{ id, ts, from, color, text, cid }` for people, or `{ id, ts, system: true, text }` for announcements.
+  `Chat` = `{ id, ts, from, color, text, cid, move, game }` for people, or `{ id, ts, system: true, text, move, game }` for announcements.
   `cid` is the sender's id; compare it with yours to spot your own messages.
+  `move` is how many moves (passes included) had been played when it was sent, so a replay can show it after that
+  move (`move` = 0: before the first; = the number of moves: after the last). `game` is which game in the room it
+  belongs to (the same as `state.game`). The chat runs on across rematches, so compare it to keep one game's
+  messages. Messages from before these fields existed have neither.
 * `state` — the whole game, sent after every change (render from this; don't patch):
 
   ```
@@ -88,6 +92,7 @@ Send `{t:"ping"}` every ~25 s to keep the connection alive, and reconnect with b
                Replay them from an empty board (colours alternate, Black first) to scrub through the game.
                Absent for games that were already under way before this field existed — check that the replay ends
                on the final `board`, and hide the scrubber if it doesn't.
+  game         which game in this room: 1, then one more after each rematch (chat messages carry the same number)
   you          your colour (0 = spectator)
   bot          null | { level, color, name }   when one seat is the computer
   ```

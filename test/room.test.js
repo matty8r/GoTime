@@ -198,3 +198,28 @@ test('moves are recorded, sent only once the game is over, and survive a reload'
   r.handle(a, { t: 'rematch' }); r.handle(b, { t: 'rematch' });
   assert.deepStrictEqual(r.moves, [], 'a rematch starts a fresh record');
 });
+
+test('chat messages carry the move they followed and which game; the game number survives a reload and counts rematches', () => {
+  const { room, a, b } = table();
+  room.handle(a, { t: 'chat', text: 'good luck' });
+  assert.equal(a.last('chat').msg.move, 0);
+  assert.equal(a.last('chat').msg.game, 1);
+  room.handle(a, { t: 'move', x: 2, y: 2 }); room.handle(b, { t: 'move', x: 6, y: 6 });
+  room.handle(b, { t: 'chat', text: 'bold' });
+  assert.equal(b.last('chat').msg.move, 2);
+  assert.equal(room.snapshot('a').game, 1);
+  room.handle(a, { t: 'pass' }); room.handle(b, { t: 'pass' });
+  room.handle(a, { t: 'accept' }); room.handle(b, { t: 'accept' });
+  assert.equal(room.phase, 'done');
+  room.handle(a, { t: 'chat', text: 'gg' });
+  assert.equal(a.last('chat').msg.move, 4, 'after the last move: move equals the number of moves');
+  room.handle(a, { t: 'rematch' }); room.handle(b, { t: 'rematch' });
+  assert.equal(room.snapshot('a').game, 2);
+  assert.equal(room.chat.at(-1).game, 2, 'the rematch line belongs to the new game');
+  room.handle(a, { t: 'chat', text: 'again!' });
+  assert.deepEqual([a.last('chat').msg.move, a.last('chat').msg.game], [0, 2]);
+  const r2 = Room.deserialize(JSON.parse(JSON.stringify(room.serialize())));
+  assert.equal(r2.snapshot('a').game, 2);
+  const old = room.serialize(); delete old.gameNo;
+  assert.equal(Room.deserialize(JSON.parse(JSON.stringify(old))).snapshot('a').game, 1, 'a room saved before game numbers is game 1');
+});
