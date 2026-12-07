@@ -61,8 +61,27 @@ final class Push: NSObject {
     private func send() {
         guard let token else { return }
         let id = Identity.id
-        Task { try? await API.registerPush(id: id, token: token, sandbox: Push.sandbox) }
+        Task {
+            try? await API.registerPush(id: id, token: token, sandbox: Push.sandbox)
+            #if DEBUG
+            await Push.saveStatus(id: id)
+            #endif
+        }
     }
+
+    #if DEBUG
+    /// Debug builds keep the server's push status for this player in Documents/push-status.json,
+    /// so it can be copied off the phone (devicectl) without the id itself leaving it.
+    static func saveStatus(id: String) async {
+        var req = URLRequest(url: Server.api.appendingPathComponent("push/status"))
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: ["id": id])
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else { return }
+        try? data.write(to: dir.appendingPathComponent("push-status.json"))
+    }
+    #endif
 
     func openSettings() {
         if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
