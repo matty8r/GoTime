@@ -62,6 +62,9 @@ struct LastMove: Decodable, Equatable {
     var captured: [Int]
 
     enum CodingKeys: String, CodingKey { case x, y, color, pass, captured }
+    init(x: Int?, y: Int?, color: Int, pass: Bool, captured: [Int]) {
+        self.x = x; self.y = y; self.color = color; self.pass = pass; self.captured = captured
+    }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         x = try c.decodeIfPresent(Int.self, forKey: .x)
@@ -110,10 +113,12 @@ struct GameState: Decodable, Equatable {
     var watchers: Int
     var you: Int
     var bot: BotInfo?
+    /// Only once the game is over: every move in order as [x, y, colour]; a pass is [-1, -1, colour].
+    var moves: [[Int]]?
 
     enum CodingKeys: String, CodingKey {
         case room, size, komi, board, turn, captures, ko, passes, moveNumber, lastMove, seen, phase, dead, accepts, rematch,
-             result, players, watchers, you, bot
+             result, players, watchers, you, bot, moves
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -137,6 +142,7 @@ struct GameState: Decodable, Equatable {
         watchers = (try? c.decode(Int.self, forKey: .watchers)) ?? 0
         you = (try? c.decode(Int.self, forKey: .you)) ?? 0
         bot = try? c.decodeIfPresent(BotInfo.self, forKey: .bot)
+        moves = try? c.decodeIfPresent([[Int]].self, forKey: .moves)
     }
 
     func stone(_ x: Int, _ y: Int) -> Int { board[y * size + x] }

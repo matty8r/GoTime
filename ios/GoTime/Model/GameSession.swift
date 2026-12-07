@@ -19,6 +19,8 @@ final class GameSession {
     private(set) var toast: Toast?
     private(set) var shakes = 0
     var resultDismissed = false
+    /// Reviewing a finished game: the move whose position is on screen (nil, or the last one, is the final view).
+    var reviewIndex: Int?
     var unread = 0
     var chatOpen = false { didSet { if chatOpen { unread = 0 } } }
     /// Counts chat messages from others, so the strip can flash.
@@ -28,6 +30,7 @@ final class GameSession {
     @ObservationIgnored private var toastTask: Task<Void, Never>?
     @ObservationIgnored private var pendingTask: Task<Void, Never>?
     @ObservationIgnored private var rulesCache: (moveNumber: Int, phase: Phase, rules: Rules)?
+    @ObservationIgnored private var replayCache: (key: String, replay: Replay?)?
     @ObservationIgnored private var lastState: GameState?
 
     struct Point: Equatable { var x: Int; var y: Int }
@@ -82,6 +85,40 @@ final class GameSession {
         return r
     }
 
+    // MARK: Reviewing a finished game
+
+    /// The finished game's moves replayed, or nil (not over, or an older game without a full record).
+    var replay: Replay? {
+        guard let s = state, s.phase == .done, let moves = s.moves else { return nil }
+        let key = "\(s.room) \(s.moveNumber) \(moves.count)"
+        if let c = replayCache, c.key == key { return c.replay }
+        let r = Replay(size: s.size, moves: moves, finalBoard: s.board)
+        replayCache = (key, r)
+        return r
+    }
+
+    /// The review bar is up: the result card was put aside and there's a replay to scrub.
+    var reviewing: Bool { resultDismissed && replay != nil }
+
+    /// Part-way through a review (not at the final position).
+    var reviewingEarlier: Bool {
+        guard reviewing, let r = replay, let k = reviewIndex else { return false }
+        return k < r.count
+    }
+
+    /// What the board and the player bars show: the state, or the reviewed position in place of its board.
+    var shown: GameState? {
+        guard var s = state, reviewingEarlier, let r = replay, let k = reviewIndex else { return state }
+        let p = r.positions[k]
+        s.board = p.board
+        s.captures = p.captures
+        s.lastMove = p.lastMove
+        s.dead = []
+        s.ko = -1
+        s.result = nil      // no territory until the end
+        return s
+    }
+
     // MARK: Server events
 
     private func stateChanged(_ s: GameState) {
@@ -116,6 +153,7 @@ final class GameSession {
         case .newGame:
             anims = []
             resultDismissed = false
+            reviewIndex = nil
         case .illegal(_, let message, let x, let y):
             pending = false
             Sounds.shared.buzz()

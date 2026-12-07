@@ -155,7 +155,7 @@ struct BoardView: View {
     var body: some View {
         GeometryReader { proxy in
             let side = floor(min(proxy.size.width, proxy.size.height))
-            if let s = session.state, side > 80 {
+            if let s = session.shown, side > 80 {
                 let geo = BoardGeometry(side: side, n: s.size)
                 let animating = !session.anims.isEmpty || (session.selection != nil && session.myTurn && !calm)
                 TimelineView(.animation(paused: !animating)) { timeline in

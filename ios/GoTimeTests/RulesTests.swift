@@ -42,3 +42,40 @@ final class RulesTests: XCTestCase {
         XCTAssertNil(s.players[2]); XCTAssertEqual(s.phase, .waiting); XCTAssertEqual(s.komi, 6.5)
     }
 }
+
+final class ReplayTests: XCTestCase {
+    /// On 3×3: Black (1,0), White (0,0), Black (0,1) captures the white corner stone, White passes.
+    func testReplayWithCapture() throws {
+        let moves = [[1, 0, 1], [0, 0, 2], [0, 1, 1], [-1, -1, 2]]
+        var final = [Int](repeating: 0, count: 9)
+        final[1] = 1; final[3] = 1
+        let r = try XCTUnwrap(Replay(size: 3, moves: moves, finalBoard: final))
+        XCTAssertEqual(r.count, 4)
+        XCTAssertEqual(r.positions[0].board, [Int](repeating: 0, count: 9))
+        XCTAssertEqual(r.positions[2].board[0], 2)
+        XCTAssertNotEqual(r.positions[3].board, r.positions[2].board)
+        XCTAssertEqual(r.positions[3].board[0], 0)                            // captured
+        XCTAssertEqual(r.positions[2].captures.black, 0)
+        XCTAssertEqual(r.positions[3].captures.black, 1)
+        XCTAssertEqual(r.positions[3].lastMove?.captured, [0])
+        XCTAssertEqual(r.positions[4].board, r.positions[3].board)            // a pass changes nothing
+        let name = { (c: Int) in c == 1 ? "Ann" : "Bo" }
+        XCTAssertEqual(r.label(0, name: name), "Empty board")
+        XCTAssertEqual(r.label(1, name: name), "Move 1 of 4 · Ann played \(Rules.coord(3, 1, 0))")
+        XCTAssertEqual(r.label(4, name: name), "Move 4 of 4 · Bo passed")
+    }
+
+    /// A record that doesn't reach the final board (an older game) gives no replay, so no scrubber.
+    func testPartialRecordIsRejected() {
+        var final = [Int](repeating: 0, count: 9)
+        final[1] = 1; final[3] = 1; final[8] = 2
+        XCTAssertNil(Replay(size: 3, moves: [[1, 0, 1], [0, 0, 2], [0, 1, 1]], finalBoard: final))
+    }
+
+    func testDoneStateDecodesMoves() throws {
+        let json = #"{"t":"state","room":"ABCD","size":3,"board":[0,1,0,1,0,0,0,0,0],"phase":"done","moves":[[1,0,1],[0,0,2],[0,1,1],[-1,-1,2]]}"#
+        guard case .state(let s)? = ServerMessage.decode(Data(json.utf8)) else { return XCTFail("no state") }
+        XCTAssertEqual(s.moves?.count, 4)
+        XCTAssertNotNil(Replay(size: s.size, moves: s.moves ?? [], finalBoard: s.board))
+    }
+}

@@ -46,7 +46,7 @@ struct GameView: View {
     private func content(_ s: GameState) -> some View {
         let me = s.you == 0 ? 1 : s.you
         return VStack(spacing: 8) {
-            PlayerBar(state: s, color: 3 - me)
+            PlayerBar(state: session.shown ?? s, color: 3 - me)
             ZStack {
                 BoardView(session: session)
                     .modifier(Shake(amount: CGFloat(session.shakes)))
@@ -63,7 +63,8 @@ struct GameView: View {
             .animation(.easeOut(duration: 0.18), value: session.toast)
             .padding(.horizontal, -8)
             .frame(maxHeight: .infinity)
-            PlayerBar(state: s, color: me)
+            PlayerBar(state: session.shown ?? s, color: me)
+            if session.reviewing, let r = session.replay { ReviewBar(session: session, replay: r, state: s) }
             statusRow(s)
             ChatStrip(session: session, name: app.name)
             actions(s)
@@ -121,6 +122,7 @@ struct GameView: View {
             guard let sc = session.rules?.score(dead: Set(s.dead)) else { return Text("") }
             return Text("Black ") + bold(fmt(sc.black)) + Text(" · White ") + bold(fmt(sc.white)) + Text(" + \(fmt(sc.komi)) komi ") + small("· tap dead groups")
         case .done:
+            if session.reviewingEarlier { return Text("Reviewing the game ") + small("· slide to the end to see the result") }
             guard let r = s.result else { return Text("Game over") }
             if r.reason == "resign" { return Text("\(s.name(3 - r.winner)) resigned · ") + bold("\(s.name(r.winner)) wins") }
             return bold(s.name(r.winner)) + Text(" wins by \(fmt(r.margin ?? 0))")
@@ -333,7 +335,7 @@ struct ResultCard: View {
                 Button(voted ? "Waiting for opponent…" : "Rematch (swap colours)") { session.connection.rematch(); Haptics.tap() }
                     .buttonStyle(GoButtonStyle(kind: .primary, big: true))
                     .disabled(state.you == 0 || voted)
-                Button("Look at the board") { session.resultDismissed = true }
+                Button(session.replay != nil ? "Review the game" : "Look at the board") { session.resultDismissed = true }
                     .buttonStyle(GoButtonStyle(big: true))
             }
             .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 20)
@@ -344,5 +346,56 @@ struct ResultCard: View {
             .padding(24)
             .onAppear { if won { Haptics.good() } }
         }
+    }
+}
+
+/// Scrubbing through a finished game: ⏮ ◀ slider ▶ ⏭, and which move is on the board.
+struct ReviewBar: View {
+    let session: GameSession
+    let replay: Replay
+    let state: GameState
+
+    var body: some View {
+        let k = min(session.reviewIndex ?? replay.count, replay.count)
+        VStack(spacing: 4) {
+            Text(replay.label(k, name: state.name))
+                .font(Theme.rounded(13, .semibold)).foregroundStyle(Theme.muted)
+                .monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.8)
+                .accessibilityIdentifier("reviewLabel")
+            HStack(spacing: 6) {
+                step("backward.end.fill", "First move", to: 0, enabled: k > 0)
+                step("chevron.left", "Previous move", to: k - 1, enabled: k > 0)
+                Slider(value: Binding(get: { Double(k) }, set: { go(Int($0.rounded())) }),
+                       in: 0...Double(max(replay.count, 1)), step: 1)
+                    .tint(Theme.accent)
+                    .disabled(replay.count == 0)
+                    .accessibilityLabel("Move")
+                    .accessibilityValue(replay.label(k, name: state.name))
+                step("chevron.right", "Next move", to: k + 1, enabled: k < replay.count)
+                step("forward.end.fill", "Last move", to: replay.count, enabled: k < replay.count)
+            }
+        }
+        .padding(.horizontal, 10).padding(.vertical, 6)
+        .background(Theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line))
+    }
+
+    private func step(_ icon: String, _ label: String, to i: Int, enabled: Bool) -> some View {
+        Button { go(i) } label: {
+            Image(systemName: icon).font(.system(size: 14, weight: .bold)).frame(width: 30, height: 30)
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(enabled ? Theme.ink : Theme.muted.opacity(0.5))
+        .disabled(!enabled)
+        .accessibilityLabel(label)
+        .help(label)
+    }
+
+    private func go(_ i: Int) {
+        let n = max(0, min(replay.count, i))
+        if n == (session.reviewIndex ?? replay.count) { return }
+        session.reviewIndex = n
+        Haptics.tick()
     }
 }
