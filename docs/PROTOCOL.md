@@ -40,7 +40,7 @@ All bodies are JSON. Errors are `{ "error": "message" }` with a 4xx status.
 
 Open `…/ws?r=CODE`, then send `join` as the first message. Messages are JSON objects with a string `t`.
 Unknown `t` values must be ignored (the protocol only grows within a major version).
-Send `{t:"ping"}` every ~25 s to keep the connection alive, and reconnect with backoff on close.
+Send `{t:"ping"}` every ~25 s to keep the connection alive, and reconnect with backoff on close. Send exactly the text `{"t":"ping"}`: the hosted server answers it with `{"t":"pong"}` without waking the room.
 
 ### Client → server
 

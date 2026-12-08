@@ -6,7 +6,8 @@
  *   /go/ws?r=CODE   WebSocket to that room's Durable Object
  *
  * One Durable Object per game code holds the whole room (seats, board, chat) and
- * persists it to storage, so games survive evictions and deploys.
+ * persists it to storage, so games survive evictions and deploys. Sockets use the WebSocket
+ * Hibernation API: an idle room leaves memory (and stops being billed) while players stay connected.
  */
 import { Room, makeCode } from '../lib/room.js';
 import ASSETS from './assets.generated.js';
@@ -138,12 +139,17 @@ export class GoRoom {
     this.env = env;
     this.room = null;
     this.botAt = 0; // when the computer player should next act (0 = nothing pending)
+    this.conns = new Map(); // socket -> the connection object the Room knows about
+    // Answer keepalives without waking a hibernating room. Matches the clients' exact text.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('{"t":"ping"}', '{"t":"pong"}'));
     ctx.blockConcurrencyWhile(async () => {
       const saved = await ctx.storage.get('room');
       if (saved) {
         this.room = this.hook(Room.deserialize(saved));
         if (this.room.botNeeded()) { this.botAt = Date.now() + 1500; await ctx.storage.setAlarm(this.botAt); }
       }
+      // Waking from hibernation: the sockets are still open, so put their players back in the room.
+      for (const ws of ctx.getWebSockets()) this.connFor(ws);
     });
   }
 
@@ -174,35 +180,61 @@ export class GoRoom {
     }
     if (req.headers.get('Upgrade') !== 'websocket') return new Response('Expected WebSocket', { status: 426 });
     const { 0: client, 1: server } = new WebSocketPair();
-    server.accept();
-    this.attach(server, (url.searchParams.get('r') || '').toUpperCase());
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ code: (url.searchParams.get('r') || '').toUpperCase(), joined: false });
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  attach(ws, code) {
-    const conn = { id: null, send: (o) => { try { ws.send(JSON.stringify(o)); } catch {} } };
-    let joined = false;
-    ws.addEventListener('message', async (ev) => {
-      if (typeof ev.data !== 'string' || ev.data.length > 4096) return;
-      let msg; try { msg = JSON.parse(ev.data); } catch { return; }
-      if (!msg || typeof msg.t !== 'string') return;
-      if (!this.room) {
-        conn.send({ t: 'error', fatal: true, room: code, message: 'No game found with that code.' });
-        return ws.close(1000, 'no such room');
-      }
-      if (msg.t === 'join') {
-        const id = String(msg.id || '').slice(0, 64);
-        if (!id) return;
-        conn.id = id; joined = true;
-        this.room.join(conn, msg.name);
-      } else if (joined) {
-        this.room.handle(conn, msg);
-      }
-      await this.save();
-    });
-    const drop = () => { if (joined && this.room) { this.room.leave(conn); this.save(); } joined = false; };
-    ws.addEventListener('close', drop);
-    ws.addEventListener('error', drop);
+  // The attachment survives hibernation; the connection object is rebuilt from it.
+  connFor(ws) {
+    let conn = this.conns.get(ws);
+    if (conn) return conn;
+    const a = ws.deserializeAttachment() || {};
+    conn = { id: a.id || null, away: !!a.away, joined: !!a.joined, code: a.code, send: (o) => { try { ws.send(JSON.stringify(o)); } catch {} } };
+    this.conns.set(ws, conn);
+    if (conn.joined && this.room) this.room.conns.add(conn);
+    return conn;
+  }
+
+  remember(ws, { code, id, joined, away }) {
+    try { ws.serializeAttachment({ code, id, joined, away }); } catch {}
+  }
+
+  async webSocketMessage(ws, data) {
+    if (typeof data !== 'string' || data.length > 4096) return;
+    let msg; try { msg = JSON.parse(data); } catch { return; }
+    if (!msg || typeof msg.t !== 'string') return;
+    const conn = this.connFor(ws);
+    if (!this.room) {
+      conn.send({ t: 'error', fatal: true, room: conn.code, message: 'No game found with that code.' });
+      return ws.close(1000, 'no such room');
+    }
+    if (msg.t === 'join') {
+      const id = String(msg.id || '').slice(0, 64);
+      if (!id) return;
+      conn.id = id; conn.joined = true;
+      this.room.join(conn, msg.name);
+    } else if (conn.joined) {
+      this.room.handle(conn, msg);
+    }
+    this.remember(ws, conn);
+    await this.save();
+  }
+
+  async webSocketClose(ws, code) {
+    try { ws.close(code, 'closing'); } catch {} // finish the closing handshake (some codes can't be echoed)
+    await this.drop(ws);
+  }
+
+  async webSocketError(ws) { await this.drop(ws); }
+
+  async drop(ws) {
+    const conn = this.connFor(ws);
+    this.conns.delete(ws);
+    const joined = conn.joined;
+    conn.joined = false;
+    this.remember(ws, conn);
+    if (joined && this.room) { this.room.leave(conn); await this.save(); }
   }
 
   async save() {
@@ -214,7 +246,9 @@ export class GoRoom {
   // Runs the computer player when it is due; otherwise fires 12h after the last activity
   // and, if nobody is connected, forgets the game.
   async alarm() {
-    if (this.room && this.botAt && Date.now() >= this.botAt - 100) {
+    if (this.room && this.botAt) {
+      // Woken early (the constructor has just rescheduled the computer's turn): wait for it.
+      if (Date.now() < this.botAt - 100) return this.ctx.storage.setAlarm(this.botAt);
       this.botAt = 0;
       this.room.botStep();
       return this.save();
