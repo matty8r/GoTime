@@ -25,6 +25,8 @@ All bodies are JSON. Errors are `{ "error": "message" }` with a 4xx status.
 | --- | --- | --- |
 | `POST /api/new` | `{ size: 9\|13\|19, vs?: { level: "basic"\|"medium", color: 1\|2 } }` | `{ room }`. With `vs`, the computer takes the colour opposite `color` (1 = you play Black); computer games are 9×9 or 13×13 (19 becomes 13). |
 | `POST /api/games` | `{ id, rooms: [code…] }` (≤ 30) | `{ games: [Summary], missing: [code…] }` — "my games" list. Forget `missing` codes. |
+| `POST /api/friends` | `{ id }` | `{ friends: [{ friend, name, lastPlayed, reachable }], challenges: [{ room, from, size, at }] }` — people you've played (newest first, ≤ 20) and challenges sent to you in the last 12 h. See Challenges. |
+| `POST /api/challenge` | `{ id, name, friend, size }` | `{ room, sent }` — new game against a friend. One per friend per minute (429). |
 | `POST /api/transfer` | `{ id, name, rooms }` | `{ code: "ABCD-EFGH", expiresInMinutes: 10 }` |
 | `POST /api/claim` | `{ code }` | `{ id, name, rooms }` — one use. |
 | `GET /api/push/key` | – | `{ key }` Web Push public key, or `null`. Native apps ignore it. |
@@ -124,6 +126,17 @@ run from Xcode). The notification is a normal alert with `thread-id` and `apns-c
 code, and a custom top-level key `room` with the game code — open that game when the user taps it.
 Register again on every launch (tokens can change); the server keeps the latest five per id and forgets
 tokens Apple reports dead. Server settings: `APNS_KEY` (secret, the `.p8` text), `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_BUNDLE_ID`.
+
+## Challenges
+
+The server remembers who has sat down against whom (people only, not computer players). Each friend is named by
+an opaque `friend` handle, so one player is never given another's id, and you can only challenge your own friends.
+
+If `reachable` (they have push registered), `challenge` seats you as Black and them as White, sends them a push
+with the game's `room`, and returns `sent: true` if a push service accepted it. Otherwise the other seat is left
+open: share the invite link as for any new game. There is no decline: an ignored challenge expires with the room.
+Add rooms from `challenges` to your games list (once each), so a missed notification doesn't lose the game.
+The local Node server (`server.js`) doesn't offer these two requests.
 
 ## Universal Links
 

@@ -223,3 +223,35 @@ test('chat messages carry the move they followed and which game; the game number
   const old = room.serialize(); delete old.gameNo;
   assert.equal(Room.deserialize(JSON.parse(JSON.stringify(old))).snapshot('a').game, 1, 'a room saved before game numbers is game 1');
 });
+
+test('who has played whom is reported once, and again only when it changes', () => {
+  const room = new Room('TEST', 9), met = [];
+  room.met = (x, y) => met.push([x.name, y.name]);
+  const a = client('a'), b = client('b');
+  room.join(a, 'Ann');
+  assert.equal(met.length, 0, 'nobody to meet yet');
+  room.join(b, 'Bo');
+  room.join(a, 'Ann'); room.join(client('w'), 'Watcher');
+  assert.deepEqual(met, [['Ann', 'Bo']]);
+  const r2 = Room.deserialize(JSON.parse(JSON.stringify(room.serialize())));
+  r2.met = room.met;
+  assert.equal(r2.pair(), false, 'remembered across a reload');
+});
+
+test('computer games make no friends', () => {
+  const room = new Room('TEST', 9);
+  room.met = () => assert.fail('met the computer');
+  room.addBot('basic', 1);
+  room.join(client('a'), 'Ann');
+});
+
+test('a challenge reserves both seats, challenger as Black', () => {
+  const room = new Room('TEST', 9);
+  room.challenge({ id: 'a', name: 'Ann' }, { id: 'b', name: 'Bo' });
+  assert.equal(room.phase, 'play');
+  room.join(client('stranger'), 'Sly');
+  assert.equal(room.snapshot('stranger').you, 0);
+  room.join(client('b'), 'Bo');
+  assert.equal(room.snapshot('b').you, 2);
+  assert.equal(room.snapshot('a').you, 1);
+});

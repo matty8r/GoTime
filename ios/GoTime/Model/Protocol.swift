@@ -4,9 +4,19 @@ import Foundation
 // renders the `state` it gets back.
 
 enum Server {
-    static let base = URL(string: "https://branchesthreads.com/go/")!
-    static let api = URL(string: "https://branchesthreads.com/go/api/v1/")!
-    static func socket(_ room: String) -> URL { URL(string: "wss://branchesthreads.com/go/ws?r=\(room)")! }
+    static let base: URL = {
+        #if DEBUG
+        // UI tests point the app at a local server with -server http://127.0.0.1:8799/go/
+        if let s = UserDefaults.standard.string(forKey: "server"), let url = URL(string: s) { return url }
+        #endif
+        return URL(string: "https://branchesthreads.com/go/")!
+    }()
+    static let api = URL(string: "api/v1/", relativeTo: base)!.absoluteURL
+    static func socket(_ room: String) -> URL {
+        var c = URLComponents(url: URL(string: "ws?r=\(room)", relativeTo: base)!, resolvingAgainstBaseURL: true)!
+        c.scheme = base.scheme == "http" ? "ws" : "wss"
+        return c.url!
+    }
     static func invite(_ room: String) -> URL { URL(string: "https://branchesthreads.com/go/?r=\(room)")! }
     static let protocolVersion = 1
 }

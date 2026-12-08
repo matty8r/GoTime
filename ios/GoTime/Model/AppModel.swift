@@ -12,6 +12,8 @@ final class AppModel {
     /// A game someone invited us to by link: shown on its own screen until joined or turned down.
     var invite: Invite?
     var busy = false
+    /// People you've played, who can be challenged directly.
+    private(set) var friends: [Friend] = []
 
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private(set) var foreground = true
@@ -54,6 +56,35 @@ final class AppModel {
             open(room)
         } catch {
             lobbyError = "Couldn’t reach the game server. Check your connection and try again."
+        }
+    }
+
+    // MARK: Challenging people you've played
+
+    /// Also picks up challenges sent to us, so one whose notification was missed still shows in "Your games".
+    func refreshFriends() async {
+        let asked = id
+        guard let r = try? await API.friends(id: asked), asked == id else { return }
+        friends = r.friends
+        var seen = Prefs.seenChallenges
+        let new = r.challenges.filter { !seen.contains($0.room) }
+        guard !new.isEmpty else { return }
+        for c in new where !games.contains(where: { $0.room == c.room }) { games.insert(GameSummary(room: c.room), at: 0) }
+        seen += new.map(\.room)
+        Prefs.seenChallenges = seen
+        Prefs.games = games
+        await refreshGames()
+    }
+
+    func challenge(_ friend: Friend, size: Int) async {
+        guard needName(), !busy else { return }
+        busy = true
+        defer { busy = false }
+        do {
+            let r = try await API.challenge(id: id, name: name, friend: friend.friend, size: size)
+            open(r.room)
+        } catch {
+            lobbyError = (error as? API.Failure)?.message ?? "Couldn’t reach the game server. Check your connection and try again."
         }
     }
 
@@ -120,7 +151,7 @@ final class AppModel {
     func setForeground(_ isForeground: Bool) {
         foreground = isForeground
         session?.connection.setForeground(isForeground)
-        if isForeground && session == nil { Task { await refreshGames() } }
+        if isForeground && session == nil { Task { await refreshGames(); await refreshFriends() } }
     }
 
     // MARK: Your games
@@ -177,8 +208,23 @@ final class AppModel {
         for room in r.rooms where !games.contains(where: { $0.room == room }) { games.append(GameSummary(room: room)) }
         Prefs.games = games
         await refreshGames()
+        friends = []
+        await refreshFriends()
         Push.shared.registerAgain()
     }
+}
+
+/// Someone you've played. `friend` is the server's handle for them, not their player id.
+struct Friend: Decodable, Identifiable, Equatable {
+    var friend: String
+    var name: String
+    /// They have notifications on, so a challenge reaches them without a link.
+    var reachable: Bool
+    var id: String { friend }
+}
+
+struct Challenge: Decodable {
+    var room: String
 }
 
 /// A game someone sent us a link to, and what the server says about it.

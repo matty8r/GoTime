@@ -47,6 +47,11 @@ enum Prefs {
     static var botLevel: String { get { d.string(forKey: "botLevel") ?? "basic" } set { d.set(newValue, forKey: "botLevel") } }
     static var botColor: Int { get { d.object(forKey: "botColor") as? Int ?? 1 } set { d.set(newValue, forKey: "botColor") } }
 
+    static var seenChallenges: [String] {
+        get { d.stringArray(forKey: "seenChallenges") ?? [] }
+        set { d.set(Array(newValue.suffix(30)), forKey: "seenChallenges") }
+    }
+
     static var games: [GameSummary] {
         get { (d.data(forKey: "games")).flatMap { try? JSONDecoder().decode([GameSummary].self, from: $0) } ?? [] }
         set { d.set(try? JSONEncoder().encode(Array(newValue.prefix(30))), forKey: "games") }

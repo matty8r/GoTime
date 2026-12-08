@@ -37,6 +37,19 @@ enum API {
         return (r.games, r.missing ?? [])
     }
 
+    static func friends(id: String) async throws -> (friends: [Friend], challenges: [Challenge]) {
+        struct R: Decodable { var friends: [Friend]; var challenges: [Challenge] }
+        let r = try await post("friends", ["id": id], as: R.self)
+        return (r.friends, r.challenges)
+    }
+
+    /// A new game against someone you've played. `sent` is false when they couldn't be notified.
+    static func challenge(id: String, name: String, friend: String, size: Int) async throws -> (room: String, sent: Bool) {
+        struct R: Decodable { var room: String; var sent: Bool }
+        let r = try await post("challenge", ["id": id, "name": name, "friend": friend, "size": size], as: R.self)
+        return (r.room, r.sent)
+    }
+
     static func makeTransferCode(id: String, name: String, rooms: [String]) async throws -> String {
         struct R: Decodable { var code: String }
         return try await post("transfer", ["id": id, "name": name, "rooms": rooms], as: R.self).code

@@ -32,8 +32,8 @@ struct LobbyView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Theme.background)
-        .refreshable { await app.refreshGames() }
-        .task { await app.refreshGames() }
+        .refreshable { await app.refreshGames(); await app.refreshFriends() }
+        .task { await app.refreshGames(); await app.refreshFriends() }
         .sheet(isPresented: $showTransfer) { TransferView().environment(app) }
         .sheet(isPresented: $showGuide) { GuideView() }
         .confirmationDialog("Remove this game?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
@@ -137,6 +137,14 @@ struct LobbyView: View {
                     .onChange(of: botColor) { _, v in Prefs.botColor = v }
             }
 
+            if !vsComputer && !app.friends.isEmpty {
+                label("Challenge someone you’ve played")
+                VStack(spacing: 6) {
+                    ForEach(app.friends) { friendRow($0) }
+                }
+                label("Or someone new")
+            }
+
             Button {
                 focus = nil
                 Task { await app.create(size: effectiveSize, vs: vsComputer ? (botLevel, botColor) : nil) }
@@ -177,6 +185,30 @@ struct LobbyView: View {
                 Text(err).font(Theme.rounded(14)).foregroundStyle(Theme.danger).frame(maxWidth: .infinity).multilineTextAlignment(.center)
             }
         }
+    }
+
+    private func friendRow(_ f: Friend) -> some View {
+        Button {
+            focus = nil
+            Task { await app.challenge(f, size: effectiveSize) }
+        } label: {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(f.name).font(Theme.rounded(16, .bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text(f.reachable ? "gets a notification" : "notifications off · send a link")
+                        .font(Theme.rounded(12)).foregroundStyle(Theme.muted).lineLimit(1)
+                }
+                Spacer(minLength: 4)
+                Text("Challenge").font(Theme.rounded(14, .bold)).foregroundStyle(Theme.accent)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(Theme.well, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.line))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(app.busy)
+        .accessibilityLabel("Challenge \(f.name)")
     }
 
     private func label(_ text: String) -> some View {
