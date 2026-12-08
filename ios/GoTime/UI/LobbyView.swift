@@ -10,6 +10,7 @@ struct LobbyView: View {
     @State private var code = ""
     @State private var showTransfer = false
     @State private var showGuide = false
+    @State private var showHistory = false
     @State private var forgetting: GameSummary?
     @FocusState private var focus: Field?
     enum Field { case name, code }
@@ -21,7 +22,7 @@ struct LobbyView: View {
         ScrollView {
             VStack(spacing: 18) {
                 hero.padding(.top, 24)
-                if !app.games.isEmpty { gamesCard }
+                if !app.lobbyGames.isEmpty { gamesCard }
                 newGameCard
                 links
             }
@@ -36,6 +37,7 @@ struct LobbyView: View {
         .task { await app.refreshGames(); await app.refreshFriends() }
         .sheet(isPresented: $showTransfer) { TransferView().environment(app) }
         .sheet(isPresented: $showGuide) { GuideView() }
+        .sheet(isPresented: $showHistory) { HistoryView().environment(app) }
         .confirmationDialog("Remove this game?", isPresented: Binding(get: { forgetting != nil }, set: { if !$0 { forgetting = nil } }),
                             titleVisibility: .visible, presenting: forgetting) { g in
             Button("Remove", role: .destructive) { app.forget(g.room) }
@@ -62,7 +64,7 @@ struct LobbyView: View {
         Card {
             Text("YOUR GAMES").font(Theme.rounded(13, .bold)).tracking(1).foregroundStyle(Theme.muted)
             VStack(spacing: 6) {
-                ForEach(app.sortedGames) { g in gameRow(g) }
+                ForEach(app.lobbyGames) { g in gameRow(g) }
             }
         }
     }
@@ -71,35 +73,36 @@ struct LobbyView: View {
         let (label, kind) = g.status
         let title = g.opponent.map { "vs \($0)" } ?? (g.you != 0 ? "Waiting for a friend" : g.title ?? "Game \(g.room)")
         let moves = g.moveNumber == 1 ? "1 move" : "\(g.moveNumber) moves"
-        return HStack(spacing: 10) {
-            Button { app.open(g.room) } label: {
-                HStack(spacing: 10) {
-                    StoneChip(color: g.you, size: 26)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(title).font(Theme.rounded(16, .bold)).foregroundStyle(Theme.ink).lineLimit(1)
-                        Text("\(g.size > 0 ? "\(g.size)×\(g.size) · " : "")\(moves) · \(ago(g.touched))")
-                            .font(Theme.rounded(12)).foregroundStyle(Theme.muted).lineLimit(1)
-                    }
-                    Spacer(minLength: 4)
-                    Text(label)
-                        .font(Theme.rounded(12, .bold))
-                        .padding(.horizontal, 9).padding(.vertical, 4)
-                        .foregroundStyle(kind == "go" ? Theme.accentInk : kind == "win" ? Color(red: 0.68, green: 0.94, blue: 0.71) : kind == "lose" ? Color(red: 1, green: 0.7, blue: 0.65) : Theme.ink)
-                        .background(kind == "go" ? Theme.accent : kind == "win" ? Theme.online.opacity(0.22) : kind == "lose" ? Theme.danger.opacity(0.18) : .white.opacity(0.09),
-                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        // A game in play can't be removed from here (resign it inside the game). One nobody joined, or one you're
+        // only watching, can be, with a long press.
+        let removable = g.phase == "waiting" || g.you == 0
+        return Button { app.open(g.room) } label: {
+            HStack(spacing: 10) {
+                StoneChip(color: g.you, size: 26)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title).font(Theme.rounded(16, .bold)).foregroundStyle(Theme.ink).lineLimit(1)
+                    Text("\(g.size > 0 ? "\(g.size)×\(g.size) · " : "")\(moves) · \(ago(g.touched))")
+                        .font(Theme.rounded(12)).foregroundStyle(Theme.muted).lineLimit(1)
                 }
-                .contentShape(Rectangle())
+                Spacer(minLength: 4)
+                Text(label)
+                    .font(Theme.rounded(12, .bold))
+                    .padding(.horizontal, 9).padding(.vertical, 4)
+                    .foregroundStyle(kind == "go" ? Theme.accentInk : kind == "win" ? Color(red: 0.68, green: 0.94, blue: 0.71) : kind == "lose" ? Color(red: 1, green: 0.7, blue: 0.65) : Theme.ink)
+                    .background(kind == "go" ? Theme.accent : kind == "win" ? Theme.online.opacity(0.22) : kind == "lose" ? Theme.danger.opacity(0.18) : .white.opacity(0.09),
+                                in: RoundedRectangle(cornerRadius: 10, style: .continuous))
             }
-            .buttonStyle(.plain)
-            Button { forgetting = g } label: {
-                Image(systemName: "xmark").font(.system(size: 13, weight: .semibold)).foregroundStyle(Theme.muted).frame(width: 34, height: 34)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Remove \(title) from your list")
+            .contentShape(Rectangle())
         }
-        .padding(.leading, 10).padding(.trailing, 4).padding(.vertical, 8)
+        .buttonStyle(.plain)
+        .padding(.horizontal, 10).padding(.vertical, 8)
         .background(kind == "go" ? Theme.accent.opacity(0.10) : Theme.well, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(kind == "go" ? Theme.accent.opacity(0.7) : Theme.line))
+        .contextMenu {
+            if removable {
+                Button(role: .destructive) { forgetting = g } label: { Label("Remove from list", systemImage: "trash") }
+            }
+        }
     }
 
     private var newGameCard: some View {
@@ -224,6 +227,7 @@ struct LobbyView: View {
     private var links: some View {
         VStack(spacing: 0) {
             NotificationsLink()
+            Button { showHistory = true } label: { Label("Game history", systemImage: "clock.arrow.circlepath") }
             Button("Move your games to another device") { showTransfer = true }
             Button("New to Go? Read the 60-second guide →") { showGuide = true }
         }

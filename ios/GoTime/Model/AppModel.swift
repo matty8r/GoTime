@@ -14,11 +14,18 @@ final class AppModel {
     var busy = false
     /// People you've played, who can be challenged directly.
     private(set) var friends: [Friend] = []
+    /// Finished games, newest first, kept on this phone.
+    private(set) var history: [PastGame] = History.load()
 
     @ObservationIgnored private var refreshing = false
     @ObservationIgnored private(set) var foreground = true
 
     var id: String { Identity.id }
+
+    init() {
+        // Games that finished before there was a history, while the list still has them.
+        keep(games.compactMap(PastGame.init))
+    }
 
     // MARK: Names
 
@@ -162,6 +169,43 @@ final class AppModel {
         upsert(g)
     }
 
+    // MARK: History
+
+    /// Saves a finished game with its moves and chat.
+    func record(_ s: GameState, chat: [ChatMessage]) {
+        if let g = PastGame(s, chat: chat) { keep([g]) }
+    }
+
+    private func keep(_ finished: [PastGame]) {
+        var list = history
+        for g in finished { History.add(g, to: &list) }
+        guard list != history else { return }
+        history = list
+        History.save(list)
+    }
+
+    /// The server's room still shows this game (not expired, no rematch since).
+    func stillOpen(_ g: PastGame) -> Bool {
+        games.contains { $0.room == g.room && $0.phase == "done" && $0.moveNumber == g.moveNumber }
+    }
+
+    func delete(_ g: PastGame) {
+        // Also drop it from the games list, or the next refresh would bring it back.
+        if stillOpen(g) { forget(g.room) }
+        history.removeAll { $0.id == g.id }
+        History.save(history)
+    }
+
+    /// What the lobby shows: live games, and ones that finished in the last day.
+    var lobbyGames: [GameSummary] {
+        let dayAgo = (Date().timeIntervalSince1970 - 86_400) * 1000
+        return sortedGames.filter { g in
+            guard g.phase == "done" else { return true }
+            let ended = PastGame(g).flatMap { p in history.first { $0.isSame(as: p) }?.ended }
+            return (ended ?? g.touched) > dayAgo
+        }
+    }
+
     private func upsert(_ g: GameSummary) {
         if let i = games.firstIndex(where: { $0.room == g.room }) {
             var merged = g
@@ -189,6 +233,7 @@ final class AppModel {
         do {
             let (fresh, missing) = try await API.games(id: id, rooms: games.map(\.room))
             for f in fresh { upsert(f) }
+            keep(fresh.compactMap(PastGame.init))
             games.removeAll { missing.contains($0.room) }
             Prefs.games = games
         } catch {}

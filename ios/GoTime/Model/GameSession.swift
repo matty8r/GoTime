@@ -130,6 +130,7 @@ final class GameSession {
         if s.phase != .play { clearSelection() }
         if lastState == nil, s.you != 0, s.bot == nil { Push.shared.offerIfFirstTime() }
         lastState = s
+        app?.record(s, chat: connection.chat)
     }
 
     private func handle(_ e: GameConnection.Event) {
@@ -164,6 +165,7 @@ final class GameSession {
             shakes += 1
             if let x, let y, let s = state { anims.append(Anim(kind: .pulse, index: y * s.size + x, color: 0, start: now, duration: 0.65)) }
         case .chat(let m):
+            if let s = state { app?.record(s, chat: connection.chat) }     // "gg" after the end belongs in the replay
             let mine = m.cid == connection.myId
             if !m.system && !mine {
                 freshChat += 1
