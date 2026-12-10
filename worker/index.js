@@ -17,7 +17,11 @@ import { sendApns, apnsConfigured, validApnsToken } from './apns.mjs';
 
 const PREFIX = '/go';
 const CODE_RE = /^[A-Z]{4}$/;
-const IDLE_MS = 12 * 60 * 60 * 1000; // forget abandoned games after 12h
+const DAY_MS = 24 * 60 * 60 * 1000;
+const IDLE_MS = 12 * 60 * 60 * 1000; // challenges lapse after 12h
+// How long a room with nobody connected is kept after its last activity. Games between friends are often a move a
+// day, so one in play is kept a month; one nobody joined, or one that's over (so both players see the result), a week.
+const keepFor = (room) => (room.phase === 'play' || room.phase === 'scoring' ? 30 : 7) * DAY_MS;
 const CHALLENGE_GAP_MS = 60 * 1000; // one challenge per friend per minute
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
@@ -302,10 +306,10 @@ export class GoRoom {
   async save() {
     if (!this.room) return;
     await this.ctx.storage.put('room', this.room.serialize());
-    await this.ctx.storage.setAlarm(this.botAt || Date.now() + IDLE_MS);
+    await this.ctx.storage.setAlarm(this.botAt || Date.now() + keepFor(this.room));
   }
 
-  // Runs the computer player when it is due; otherwise fires 12h after the last activity
+  // Runs the computer player when it is due; otherwise fires keepFor(room) after the last activity
   // and, if nobody is connected, forgets the game.
   async alarm() {
     if (this.room && this.botAt) {
@@ -315,10 +319,13 @@ export class GoRoom {
       this.room.botStep();
       return this.save();
     }
+    // Alarms set under an older, shorter rule may fire early: only forget a game that has really been quiet that long.
+    const due = this.room ? (this.room.touched || 0) + keepFor(this.room) : 0;
+    if (this.room && Date.now() < due - 1000) return this.ctx.storage.setAlarm(due);
     if (this.room && this.room.conns.size === 0) {
       this.room = null;
       await this.ctx.storage.deleteAll();
-    } else await this.ctx.storage.setAlarm(Date.now() + IDLE_MS);
+    } else if (this.room) await this.ctx.storage.setAlarm(Date.now() + keepFor(this.room));
   }
 }
 

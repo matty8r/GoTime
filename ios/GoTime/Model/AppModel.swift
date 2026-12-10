@@ -24,7 +24,7 @@ final class AppModel {
 
     init() {
         // Games that finished before there was a history, while the list still has them.
-        keep(games.compactMap(PastGame.init))
+        keep(games.compactMap { PastGame($0) })
     }
 
     // MARK: Names
@@ -104,6 +104,7 @@ final class AppModel {
 
     /// The server said this game doesn't exist.
     func gameVanished(_ room: String, message: String) {
+        keep(games.filter { $0.room == room }.compactMap(PastGame.init(expired:)))
         forget(room)
         session?.leave()
         session = nil
@@ -233,7 +234,8 @@ final class AppModel {
         do {
             let (fresh, missing) = try await API.games(id: id, rooms: games.map(\.room))
             for f in fresh { upsert(f) }
-            keep(fresh.compactMap(PastGame.init))
+            keep(fresh.compactMap { PastGame($0) })
+            keep(games.filter { missing.contains($0.room) }.compactMap(PastGame.init(expired:)))
             games.removeAll { missing.contains($0.room) }
             Prefs.games = games
         } catch {}

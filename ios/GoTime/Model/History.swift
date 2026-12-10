@@ -15,6 +15,8 @@ struct PastGame: Codable, Identifiable, Equatable {
     var margin: Double?
     var ended: Double          // ms since 1970
     var record: Record?
+    /// The server forgot it before it finished (nobody moved for a long time).
+    var expired: Bool?
 
     var id: String { "\(room)-\(game)-\(moveNumber)-\(winner)" }
 
@@ -50,6 +52,7 @@ struct PastGame: Codable, Identifiable, Equatable {
     var won: Bool { winner == you }
 
     var outcome: String {
+        if expired == true { return "Expired before it finished" }
         if winner == 0 { return "Finished" }
         let how = resigned == true ? " · resignation" : margin.map { " by \($0.formatted())" } ?? ""
         return (won ? "Won" : "Lost") + how
@@ -60,6 +63,13 @@ struct PastGame: Codable, Identifiable, Equatable {
         guard g.phase == "done", g.you != 0 else { return nil }
         room = g.room; game = 0; size = g.size; you = g.you; winner = g.winner; moveNumber = g.moveNumber
         opponent = g.opponent; ended = g.touched
+    }
+
+    /// A game in play that the server no longer has: kept so it doesn't just vanish from the list.
+    init?(expired g: GameSummary) {
+        guard g.phase == "play" || g.phase == "scoring", g.you != 0, g.opponent != nil else { return nil }
+        room = g.room; game = 0; size = g.size; you = g.you; winner = 0; moveNumber = g.moveNumber
+        opponent = g.opponent; ended = g.touched; expired = true
     }
 
     /// From the live game: everything.

@@ -41,4 +41,13 @@ final class HistoryTests: XCTestCase {
         XCTAssertNil(PastGame(GameSummary(room: "ABCD", phase: "play", you: 1)))
         XCTAssertNil(PastGame(GameSummary(room: "ABCD", phase: "done", you: 0)))
     }
+
+    func testAGameInPlayTheServerForgotIsKeptAsExpired() throws {
+        let g = try XCTUnwrap(PastGame(expired: GameSummary(room: "WXYZ", size: 19, phase: "play", you: 1, moveNumber: 40, opponent: "Theron", touched: 5000)))
+        XCTAssertEqual(g.outcome, "Expired before it finished")
+        XCTAssertFalse(g.won)
+        XCTAssertNil(g.replay)
+        XCTAssertNil(PastGame(expired: GameSummary(room: "WXYZ", phase: "waiting", you: 1)), "nobody joined: nothing to keep")
+        XCTAssertNil(PastGame(expired: GameSummary(room: "WXYZ", phase: "play", you: 0, opponent: "Ann")), "only watching")
+    }
 }
