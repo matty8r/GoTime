@@ -654,7 +654,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
   try { canvas.setPointerCapture(e.pointerId); } catch {}
   const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
-  const lift = touch ? cell * 1.7 : 0;
+  const lift = touch ? cell * 1.0 : 0;
   down = { id: e.pointerId, lift, sx: p.x, sy: p.y, moved: false, confirm: false };
 
   if (sel) {
