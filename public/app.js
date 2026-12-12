@@ -638,9 +638,12 @@ function setSel(p) {
   else hideToast();
 }
 
+// "Text mode": the reply field or chat box has focus (keyboard up). Taps on the board only dismiss the keyboard.
+const typing = () => { const a = document.activeElement; return !!a && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA') && a.type !== 'checkbox'; };
 canvas.addEventListener('pointerdown', (e) => {
   if (!S) return;
   e.preventDefault();
+  if (typing()) { document.activeElement.blur(); return; }
   const p = canvasPos(e);
 
   if (S.phase === 'scoring' && me()) {
@@ -698,6 +701,7 @@ canvas.addEventListener('pointerup', (e) => endPointer(e, false));
 canvas.addEventListener('pointercancel', (e) => endPointer(e, true));
 
 function placeSel() {
+  if (typing()) return;
   if (!sel || selErr || !myTurn() || pending) return;
   pending = true;
   send({ t: 'move', x: sel.x, y: sel.y });
