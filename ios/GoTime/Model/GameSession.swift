@@ -13,6 +13,8 @@ final class GameSession {
     private(set) var selection: Point?
     private(set) var selectionRefusal: Rules.RefusalError?
     var lifting = false
+    /// The reply field has the keyboard: a tap on the board only puts it away, and Place waits.
+    var typing = false
     private(set) var pending = false
 
     private(set) var anims: [Anim] = []

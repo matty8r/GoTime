@@ -51,6 +51,9 @@ struct ChatStrip: View {
                 .accessibilityLabel("Send")
             }
         }
+        .onChange(of: focused) { _, f in session.typing = f }
+        .onChange(of: session.typing) { _, t in if !t { focused = false } }
+        .onDisappear { session.typing = false }
         .onChange(of: session.freshChat) { _, _ in
             flash = true
             withAnimation(.easeOut(duration: 1.2)) { flash = false }

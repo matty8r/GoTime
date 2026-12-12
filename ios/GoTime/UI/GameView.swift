@@ -186,7 +186,7 @@ struct GameView: View {
             if session.canNudge { return MainAction(title: "Nudge \(s.name(s.turn))", enabled: true) { nudging = true } }
             if !s.myTurn { return MainAction(title: "Waiting…", enabled: false) }
             if let sel = session.selection, session.selectionRefusal == nil {
-                return MainAction(title: "Place \(Rules.coord(s.size, sel.x, sel.y))", enabled: session.canPlace) { session.place() }
+                return MainAction(title: "Place \(Rules.coord(s.size, sel.x, sel.y))", enabled: session.canPlace && !session.typing) { session.place() }
             }
             return MainAction(title: "Place stone", enabled: false)
         case .scoring:

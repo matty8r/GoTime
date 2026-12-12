@@ -185,7 +185,9 @@ struct BoardView: View {
 
     private func changed(_ v: DragGesture.Value, _ s: GameState, _ geo: BoardGeometry) {
         if touch == nil {
-            var t = Touch(start: v.startLocation, lift: geo.cell * 1.7)
+            var t = Touch(start: v.startLocation, lift: geo.cell)
+            // Typing a reply: the tap just closes the keyboard, so a stone isn't aimed or placed by accident.
+            if session.typing { session.typing = false; t.handled = true; touch = t; return }
             if s.phase == .scoring && session.me != 0 {
                 if let p = geo.snap(v.startLocation) { session.toggleDead(p) }
                 t.handled = true; touch = t; return

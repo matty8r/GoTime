@@ -22,7 +22,7 @@ final class PlayTests: XCTestCase {
         sleep(1)
         shot(app, "3 game")
 
-        // Aim at the middle of the board (a lifted touch aims about two points higher), then tap the ghost.
+        // Aim at the middle of the board (a lifted touch aims one point higher), then tap the ghost.
         let board = app.otherElements.matching(NSPredicate(format: "label BEGINSWITH '9 by 9 board'")).firstMatch
         XCTAssertTrue(board.waitForExistence(timeout: 5))
         board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap()
