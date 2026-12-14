@@ -17,11 +17,11 @@ import { sendApns, apnsConfigured, validApnsToken } from './apns.mjs';
 
 const PREFIX = '/go';
 const CODE_RE = /^[A-Z]{4}$/;
-const DAY_MS = 24 * 60 * 60 * 1000;
 const IDLE_MS = 12 * 60 * 60 * 1000; // challenges lapse after 12h
-// How long a room with nobody connected is kept after its last activity. Games between friends are often a move a
-// day, so one in play is kept a month; one nobody joined, or one that's over (so both players see the result), a week.
-const keepFor = (room) => (room.phase === 'play' || room.phase === 'scoring' ? 30 : 7) * DAY_MS;
+const HOUR_MS = 60 * 60 * 1000;
+// How long a room with nobody connected is kept after its last activity is room.keepMs(): a month for a game in play
+// (friends often play a move a day), a week for one nobody joined or that's over. Reminders and the expiry warning
+// come from room.nextNotice() / sendNotices().
 const CHALLENGE_GAP_MS = 60 * 1000; // one challenge per friend per minute
 
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { 'Content-Type': 'application/json' } });
@@ -210,6 +210,11 @@ export class GoRoom {
         clientFor(this.env, 'c:' + toId).fetch('https://client/push', { method: 'POST', body: JSON.stringify(payload) }).catch(() => {}),
       );
     };
+    room.nudge = async (toId, payload) => {
+      if (!validId(toId)) return false;
+      const r = await askClient(this.env, toId, '/push', payload);
+      return r.sent > 0;
+    };
     room.met = (a, b) => {
       if (!validId(a.id) || !validId(b.id)) return;
       this.ctx.waitUntil(Promise.all([
@@ -306,11 +311,17 @@ export class GoRoom {
   async save() {
     if (!this.room) return;
     await this.ctx.storage.put('room', this.room.serialize());
-    await this.ctx.storage.setAlarm(this.botAt || Date.now() + keepFor(this.room));
+    await this.ctx.storage.setAlarm(this.botAt || this.nextAt());
   }
 
-  // Runs the computer player when it is due; otherwise fires keepFor(room) after the last activity
-  // and, if nobody is connected, forgets the game.
+  /** The next time the room needs waking with no one in it: a reminder, a warning, or forgetting it. */
+  nextAt() {
+    const r = this.room;
+    return Math.max(Date.now() + 1000, Math.min(r.touched + r.keepMs(), r.nextNotice()));
+  }
+
+  // Runs the computer player when it is due; otherwise sends any reminders or expiry warning due, and forgets a
+  // game nobody is in once it has been quiet for room.keepMs().
   async alarm() {
     if (this.room && this.botAt) {
       // Woken early (the constructor has just rescheduled the computer's turn): wait for it.
@@ -319,13 +330,20 @@ export class GoRoom {
       this.room.botStep();
       return this.save();
     }
-    // Alarms set under an older, shorter rule may fire early: only forget a game that has really been quiet that long.
-    const due = this.room ? (this.room.touched || 0) + keepFor(this.room) : 0;
-    if (this.room && Date.now() < due - 1000) return this.ctx.storage.setAlarm(due);
-    if (this.room && this.room.conns.size === 0) {
-      this.room = null;
-      await this.ctx.storage.deleteAll();
-    } else if (this.room) await this.ctx.storage.setAlarm(Date.now() + keepFor(this.room));
+    if (!this.room) return;
+    const now = Date.now();
+    const notices = this.room.nextNotice();
+    if (now >= notices - 1000) this.room.sendNotices(now);
+    // Only forget a game that has really been quiet that long (alarms set under an older rule may fire early).
+    if (now >= this.room.touched + this.room.keepMs() - 1000) {
+      if (this.room.conns.size === 0) {
+        this.room = null;
+        return this.ctx.storage.deleteAll();
+      }
+      this.room.touched = now; // someone's here: that counts as activity
+    }
+    await this.ctx.storage.put('room', this.room.serialize());
+    await this.ctx.storage.setAlarm(Math.max(this.nextAt(), now + HOUR_MS / 60));
   }
 }
 

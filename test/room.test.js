@@ -255,3 +255,78 @@ test('a challenge reserves both seats, challenger as Black', () => {
   assert.equal(room.snapshot('b').you, 2);
   assert.equal(room.snapshot('a').you, 1);
 });
+
+// Reminders, expiry warnings and nudges.
+const DAY = 24 * 60 * 60 * 1000;
+function pushes(room) {
+  const sent = [];
+  room.notify = (id, p) => sent.push({ id, ...p });
+  return sent;
+}
+
+test('whoever owes a move is reminded after 1, 3 and 7 days, and not after they move', () => {
+  const { room, a, b } = table();
+  const sent = pushes(room);
+  room.handle(a, { t: 'move', x: 2, y: 2 }); // Bo's turn
+  room.leave(a); room.leave(b);
+  const t0 = room.waitSince;
+  assert.equal(room.nextNotice(), t0 + DAY);
+  room.sendNotices(t0 + DAY + 1);
+  assert.deepEqual(sent.map((s) => s.id), ['b']);
+  assert.match(sent[0].title, /Ann is waiting/);
+  assert.equal(room.nextNotice(), t0 + 3 * DAY);
+  room.sendNotices(t0 + 8 * DAY); // several overdue at once: one reminder, the latest
+  assert.equal(sent.length, 2);
+  assert.match(sent[1].body, /7 days/);
+  const b2 = client('b'); room.join(b2, 'Bo');
+  room.handle(b2, { t: 'move', x: 6, y: 6 }); // now Ann's turn: the count starts over
+  assert.equal(room.reminded, 0);
+  assert.equal(room.nextNotice(), Math.min(room.waitSince + DAY, room.touched + 30 * DAY - 2 * DAY));
+});
+
+test('both players are warned two days before a quiet game is forgotten, once', () => {
+  const { room, a, b } = table();
+  const sent = pushes(room);
+  room.handle(a, { t: 'move', x: 2, y: 2 });
+  room.leave(a); room.leave(b);
+  room.reminded = 3; // reminders done
+  assert.equal(room.nextNotice(), room.touched + 28 * DAY);
+  room.sendNotices(room.touched + 28 * DAY);
+  assert.deepEqual(sent.map((s) => s.id).sort(), ['a', 'b']);
+  assert.match(sent[0].body, /ends in 2 days/);
+  assert.equal(room.nextNotice(), Infinity);
+});
+
+test('a nudge pushes to the player whose turn it is, says whether it got there, and waits ten minutes', async () => {
+  const { room, a, b } = table();
+  const got = [];
+  room.nudge = async (id, p) => { got.push({ id, ...p }); return true; };
+  room.handle(a, { t: 'move', x: 2, y: 2 });
+  room.handle(a, { t: 'nudge' });
+  assert.equal(a.last('nudged').sent, true, 'Bo is here: the chat line is enough');
+  assert.equal(got.length, 0);
+  room.leave(b);
+  room.nudgedAt = {};
+  room.handle(a, { t: 'nudge' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(got[0].id, 'b');
+  assert.match(got[0].title, /Ann nudged you/);
+  assert.equal(a.last('nudged').sent, true);
+  room.handle(a, { t: 'nudge' });
+  assert.equal(a.last('nudged').reason, 'soon');
+  const b2 = client('b'); room.join(b2, 'Bo');
+  room.handle(b2, { t: 'nudge' });
+  assert.equal(b2.last('nudged').reason, 'notWaiting', "you can't nudge someone when it's your move");
+  assert.ok(room.chat.some((m) => m.system && /Ann nudged Bo/.test(m.text)));
+});
+
+test('a nudge to someone without notifications says so', async () => {
+  const { room, a, b } = table();
+  room.nudge = async () => false;
+  room.handle(a, { t: 'move', x: 2, y: 2 });
+  room.leave(b);
+  room.handle(a, { t: 'nudge' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal(a.last('nudged').sent, false);
+  assert.equal(a.last('nudged').reason, 'noPush');
+});

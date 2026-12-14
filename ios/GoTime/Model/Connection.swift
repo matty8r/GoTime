@@ -14,6 +14,7 @@ final class GameConnection {
         case notice(String)
         case fatal(String)
         case newGame       // a rematch began, or the move count went backwards
+        case nudged(sent: Bool, reason: String?)
     }
 
     let room: String
@@ -155,6 +156,8 @@ final class GameConnection {
         case .error(let message, let fatal, let about):
             // A fatal error about another game (the server says which, when it knows) isn't ours to act on.
             if fatal, about == nil || about == room { close(); onEvent?(.fatal(message)) } else { onEvent?(.notice(message)) }
+        case .nudged(let sent, let reason):
+            onEvent?(.nudged(sent: sent, reason: reason))
         case .other:
             break
         }
@@ -170,6 +173,7 @@ final class GameConnection {
     func move(_ x: Int, _ y: Int) { send(["t": "move", "x": x, "y": y]) }
     func pass() { send(["t": "pass"]) }
     func resign() { send(["t": "resign"]) }
+    func nudge() { send(["t": "nudge"]) }
     func toggleDead(_ x: Int, _ y: Int) { send(["t": "toggleDead", "x": x, "y": y]) }
     func accept() { send(["t": "accept"]) }
     func resume() { send(["t": "resume"]) }

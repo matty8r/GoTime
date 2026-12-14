@@ -175,6 +175,8 @@ final class GameSession {
                 Haptics.tap()
                 if !chatOpen { unread += 1 }
             }
+        case .nudged(let sent, let reason):
+            nudged(sent: sent, reason: reason)
         case .notice(let message):
             show(message, error: true)
         case .fatal(let message):
@@ -255,6 +257,34 @@ final class GameSession {
         guard let s = state, me != 0, s.bot == nil, let p = s.players[3 - me], !p.bot, !p.online else { return false }
         if s.phase == .play { return s.turn == 3 - me }
         return s.phase == .scoring && s.accepts.contains(me) && !s.accepts.contains(3 - me)
+    }
+
+    /// A nudge is on its way to the server.
+    private(set) var nudgingNow = false
+    /// They have no notifications (or the server didn't answer): offer to send the nudge as a text instead.
+    var nudgeByText = false
+
+    /// Nudges through the notification system; if that can't reach them, falls back to a text you send.
+    func nudge() {
+        guard canNudge, !nudgingNow else { return }
+        nudgingNow = true
+        connection.nudge()
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .seconds(5))
+            guard let self, self.nudgingNow else { return }
+            self.nudgingNow = false
+            self.nudgeByText = true     // an older server, or no answer
+        }
+    }
+
+    private func nudged(sent: Bool, reason: String?) {
+        guard nudgingNow else { return }
+        nudgingNow = false
+        let them = state.map { $0.name(3 - me) } ?? "them"
+        if sent { show("Nudged \(them). They’ll get a notification.", error: false); Haptics.tap() }
+        else if reason == "soon" { show("You nudged \(them) a few minutes ago.", error: false) }
+        else if reason == "notWaiting" { show("It’s not \(them)’s move.", error: false) }
+        else { nudgeByText = true }
     }
 
     var canResign: Bool { me != 0 && (state?.phase == .play || state?.phase == .scoring) }

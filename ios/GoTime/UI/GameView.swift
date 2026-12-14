@@ -7,7 +7,6 @@ struct GameView: View {
     let session: GameSession
     @State private var confirmResign = false
     @State private var showGuide = false
-    @State private var nudging = false
 
     var body: some View {
         ZStack {
@@ -36,8 +35,10 @@ struct GameView: View {
         .fullScreenCover(isPresented: Binding(get: { session.replayOpen }, set: { session.replayOpen = $0 })) {
             if let s = session.state, let r = session.replay { ReplayView(state: s, replay: r, chat: session.connection.chat) }
         }
-        .sheet(isPresented: $nudging) {
-            if let s = session.state { NudgeComposer(text: nudgeText(s), isPresented: $nudging).ignoresSafeArea() }
+        .sheet(isPresented: Binding(get: { session.nudgeByText }, set: { session.nudgeByText = $0 })) {
+            if let s = session.state {
+                NudgeComposer(text: nudgeText(s), isPresented: Binding(get: { session.nudgeByText }, set: { session.nudgeByText = $0 })).ignoresSafeArea()
+            }
         }
         .confirmationDialog("Resign this game?", isPresented: $confirmResign, titleVisibility: .visible) {
             Button("Resign", role: .destructive) { session.resign() }
@@ -183,7 +184,7 @@ struct GameView: View {
         case .waiting:
             return s.bot == nil ? MainAction(title: "Invite a friend", enabled: true, share: true) : MainAction(title: "Starting…", enabled: false)
         case .play:
-            if session.canNudge { return MainAction(title: "Nudge \(s.name(s.turn))", enabled: true) { nudging = true } }
+            if session.canNudge { return MainAction(title: session.nudgingNow ? "Nudging…" : "Nudge \(s.name(s.turn))", enabled: !session.nudgingNow) { session.nudge() } }
             if !s.myTurn { return MainAction(title: "Waiting…", enabled: false) }
             if let sel = session.selection, session.selectionRefusal == nil {
                 return MainAction(title: "Place \(Rules.coord(s.size, sel.x, sel.y))", enabled: session.canPlace && !session.typing) { session.place() }
@@ -191,7 +192,7 @@ struct GameView: View {
             return MainAction(title: "Place stone", enabled: false)
         case .scoring:
             let accepted = s.accepts.contains(s.you)
-            if accepted && session.canNudge { return MainAction(title: "Nudge \(s.name(opp))", enabled: true) { nudging = true } }
+            if accepted && session.canNudge { return MainAction(title: session.nudgingNow ? "Nudging…" : "Nudge \(s.name(opp))", enabled: !session.nudgingNow) { session.nudge() } }
             if accepted { return MainAction(title: "Waiting for \(s.name(opp))", enabled: false) }
             return MainAction(title: "Accept score", enabled: s.you != 0) { session.connection.accept(); Haptics.tap() }
         case .done:

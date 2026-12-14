@@ -263,6 +263,8 @@ enum ServerMessage {
     case chat(ChatMessage)
     case illegal(code: String, message: String, x: Int?, y: Int?)
     case error(message: String, fatal: Bool, room: String?)
+    /// The answer to a nudge: whether it reached one of their devices, and if not why ("noPush", "soon", "notWaiting").
+    case nudged(sent: Bool, reason: String?)
     case other
 
     static func decode(_ data: Data) -> ServerMessage? {
@@ -283,6 +285,10 @@ enum ServerMessage {
             struct C: Decodable { var msg: ChatMessage }
             guard let c = try? d.decode(C.self, from: data) else { return nil }
             return .chat(c.msg)
+        case "nudged":
+            struct N: Decodable { var sent: Bool?; var reason: String? }
+            let n = try? d.decode(N.self, from: data)
+            return .nudged(sent: n?.sent ?? false, reason: n?.reason)
         case "illegal":
             struct I: Decodable { var code: String?; var message: String?; var x: Int?; var y: Int? }
             let i = try? d.decode(I.self, from: data)

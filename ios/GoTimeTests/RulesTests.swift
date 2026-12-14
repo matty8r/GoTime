@@ -78,4 +78,10 @@ final class ReplayTests: XCTestCase {
         XCTAssertEqual(s.moves?.count, 4)
         XCTAssertNotNil(Replay(size: s.size, moves: s.moves ?? [], finalBoard: s.board))
     }
+
+    func testNudgedDecodes() {
+        guard case .nudged(let sent, let reason)? = ServerMessage.decode(Data(#"{"t":"nudged","sent":false,"reason":"noPush"}"#.utf8)) else { return XCTFail() }
+        XCTAssertFalse(sent); XCTAssertEqual(reason, "noPush")
+        guard case .nudged(true, nil)? = ServerMessage.decode(Data(#"{"t":"nudged","sent":true}"#.utf8)) else { return XCTFail() }
+    }
 }
