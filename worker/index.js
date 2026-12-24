@@ -44,7 +44,9 @@ export default {
     // Universal Links: lets an iOS app claim branchesthreads.com/go/... links. Set APPLE_APP_ID ("TEAMID.bundle.id").
     if (url.pathname === '/.well-known/apple-app-site-association') {
       if (!env.APPLE_APP_ID) return fetch(req); // not configured: leave it to whatever the site serves
-      return json({ applinks: { details: [{ appIDs: [env.APPLE_APP_ID], components: [{ '/': PREFIX + '/*' }] }] } });
+      const details = [{ appIDs: [env.APPLE_APP_ID], components: [{ '/': PREFIX + '/*' }] }];
+      if (env.BACKGAMMON_APP_ID) details.push({ appIDs: [env.BACKGAMMON_APP_ID], components: [{ '/': '/backgammon/*' }] });
+      return json({ applinks: { details } });
     }
     if (url.pathname === PREFIX) return Response.redirect(`${url.origin}${PREFIX}/${url.search}`, 301);
     if (!url.pathname.startsWith(PREFIX + '/')) return new Response('Not found', { status: 404 });

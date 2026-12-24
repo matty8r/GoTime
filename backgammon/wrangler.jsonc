@@ -6,7 +6,12 @@
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "BgTable" }, { "name": "CLIENTS", "class_name": "GoClient" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["BgTable", "GoClient"] }],
   // VAPID_PUBLIC is safe to publish; the private half is the VAPID_PRIVATE_JWK secret.
-  "vars": { "APP_NAME": "BackgammonTime", "VAPID_PUBLIC": "BH97_YF_z1xSHNO1xHpHbnd-UT1GLzImOzUfZLDnCsWMrEMDpQL21eSsxN8FdzXUiBdYBl9s2tP1jyjuR1d96xY" },
+  "vars": {
+    "APP_NAME": "BackgammonTime",
+    // iOS push. It stays off until the APNS_KEY secret is set (the same key as GoTime's).
+    "APNS_KEY_ID": "TVD4YPG8Q5", "APNS_TEAM_ID": "CG3Q63736Q", "APNS_BUNDLE_ID": "com.matty8r.backgammontime",
+    "VAPID_PUBLIC": "BH97_YF_z1xSHNO1xHpHbnd-UT1GLzImOzUfZLDnCsWMrEMDpQL21eSsxN8FdzXUiBdYBl9s2tP1jyjuR1d96xY"
+  },
   // Only /backgammon and /backgammon/*, not "/backgammon*".
   "routes": [
     { "pattern": "branchesthreads.com/backgammon", "zone_name": "branchesthreads.com" },
