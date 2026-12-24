@@ -35,3 +35,16 @@ rarely reaches). "Wrongly warned" is how often it would scold someone who plays 
 
 The mistakes in the first two columns are random plausible moves, so real players' closer decisions will be judged less
 reliably. Ace's own choice gives up 0.0095 points per move on the same positions.
+
+## Judging the cube
+
+`shared/cube.js` turns the network's winning chances into cube decisions with Janowski's formulas, and in a match with match-winning
+chances. Against GNU Backgammon 2-ply on 1,229 cube decisions (`train/cube.js`, `train/cube.py`):
+
+| | double or roll | take or drop |
+| --- | --- | --- |
+| No limit: agrees | 94.8% | 96.1% |
+| Match to 3, 5 or 7: agrees | 94.5% | 95.3% |
+| Objects to the right decision, at "bad moves" | 1.8% | 3.1% |
+
+Checker plays are judged by points, ignoring the cube and the match score. There is no Jacoby rule, and no beavers.

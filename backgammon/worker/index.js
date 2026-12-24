@@ -3,7 +3,7 @@
  * The same shape as GoTime's Worker, and it shares its parts: ../../worker/roomhost.mjs (one Durable Object per
  * table) and ../../worker/people.mjs (friends, challenges, push). Only the table itself is backgammon's own.
  */
-import { Table, makeCode, BOTS } from '../lib/table.js';
+import { Table, makeCode, BOTS, TARGETS } from '../lib/table.js';
 import ASSETS from './assets.generated.js';
 import { json, readJson, peopleApi, GoClient, CODE_RE } from '../../worker/people.mjs';
 import { roomHost } from '../../worker/roomhost.mjs';
@@ -12,6 +12,9 @@ export { GoClient };
 
 const PREFIX = '/backgammon';
 const stub = (env, code) => env.ROOMS.get(env.ROOMS.idFromName(code));
+
+/** The table's rules from a request body, as a query for /init. Cube off and no limit unless asked for. */
+const rulesQuery = (b) => `cube=${b.cube ? 1 : 0}&to=${TARGETS.includes(b.target) ? b.target : 0}`;
 
 async function newTable(env, query = '') {
   for (let i = 0; i < 8; i++) {
@@ -22,7 +25,7 @@ async function newTable(env, query = '') {
 }
 
 // What the shared friends/challenge/games endpoints need to know about this game.
-const GAME = { stub, create: (env) => newTable(env), extra: () => ({}), blurb: () => 'A game of backgammon is waiting. Tap to play.' };
+const GAME = { stub, create: (env, b) => newTable(env, rulesQuery(b)), extra: () => ({}), blurb: () => 'A game of backgammon is waiting. Tap to play.' };
 
 export default {
   async fetch(req, env) {
@@ -41,7 +44,7 @@ export default {
     if (sub === '/api/new') {
       if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       const b = (await readJson(req)) || {}, level = b.vs && Object.hasOwn(BOTS, b.vs.level) ? b.vs.level : '';
-      const room = await newTable(env, level ? `vs=${level}&as=${b.vs.color === 2 ? 2 : 1}` : '');
+      const room = await newTable(env, rulesQuery(b) + (level ? `&vs=${level}&as=${b.vs.color === 2 ? 2 : 1}` : ''));
       return room ? json({ room }) : json({ error: 'Could not allocate a game code, try again.' }, 503);
     }
     const people = await peopleApi(sub, req, env, GAME);
@@ -57,7 +60,7 @@ export default {
 export class BgTable extends roomHost({
   load: (saved) => Table.deserialize(saved),
   create: (q) => {
-    const t = new Table(q.get('code'));
+    const t = new Table(q.get('code'), { cube: q.get('cube') === '1', target: Number(q.get('to')) });
     if (q.get('vs')) t.addBot(q.get('vs'), Number(q.get('as')) === 2 ? 2 : 1);
     return t;
   },

@@ -51,6 +51,15 @@
         </div>
       </div>
 
+      <div class="seg-label">Play to</div>
+      <div class="seg four" id="targetSeg" role="radiogroup" aria-label="Match length">
+        <button data-target="0" type="button" class="on">No limit</button><button data-target="3" type="button">3</button><button data-target="5" type="button">5</button><button data-target="7" type="button">7 points</button>
+      </div>
+      <div class="seg-label">Doubling cube</div>
+      <div class="seg" id="cubeSeg" role="radiogroup" aria-label="Doubling cube">
+        <button data-cube="0" type="button" class="on">Off<small>simpler</small></button><button data-cube="1" type="button">On<small>raise the stakes</small></button>
+      </div>
+
       <details class="coach-lobby"><summary>Coach: warns you before a bad move</summary><div class="coach-pick" role="radiogroup" aria-label="Coach level"></div></details>
 
       <button id="createBtn" class="btn primary big" type="button">New game</button>
@@ -213,7 +222,16 @@
         <li><b>Check the pips.</b> That’s how far you have left to go. If you’re ahead, race. If you’re behind, hold back and wait for a shot.</li>
       </ul>
 
-      <h3>6 · The coach</h3>
+      <h3>6 · The doubling cube</h3>
+      <p>If you turn it on, every game starts out worth one stake. <b>Before you roll</b>, you can offer to <b>double</b>. Your opponent either <b>drops</b> and loses the game at the present stake, or <b>takes</b> and plays on for twice as much.</p>
+      <ul>
+        <li>Whoever takes then <b>holds the cube</b>, and only they can double next.</li>
+        <li>The cube multiplies the result: a gammon with the cube on 2 is worth 4.</li>
+        <li><b>When to take?</b> As a rule of thumb, if you’d still win at least one game in four.</li>
+        <li><b>Crawford rule:</b> in a match, when someone gets within one point of winning, nobody can double in the next game.</li>
+      </ul>
+
+      <h3>7 · The coach</h3>
       <p>Tap <b>Coach</b> by the board to choose when it speaks up, from any mistake to only very bad moves. After the game, <b>Review</b> shows every move with the better choice.</p>
 
       <h3>Learn more</h3>

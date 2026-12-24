@@ -273,3 +273,5 @@ input[type=text]:focus { border-color: rgba(232,180,90,.7); }
 #resStats { font-size: 13.5px; color: var(--muted); line-height: 1.5; }
 .rv-bad { color: #ffb3a6; font-weight: 600; } .rv-ok { color: #aef0b5; font-weight: 500; }
 #rvMiss { padding: 2px; font-size: 14px; }
+.seg.four { grid-template-columns: 1.4fr 1fr 1fr 1.4fr; }
+#cubeSeg { grid-template-columns: 1fr 1fr; }

@@ -68,6 +68,20 @@
     return sum / 36;
   }
 
+  /** The same five chances as evaluate(), averaged over all 21 rolls with the best reply to each. */
+  function outlook(me, opp) {
+    if (opp[0] >= 15 || me[0] >= 15) return evaluate(me, opp);
+    const sum = [0, 0, 0, 0, 0];
+    for (let a = 1; a <= 6; a++) for (let b = 1; b <= a; b++) {
+      let best = -9, o = null; const see = (m, q) => { const e = evaluate(q, m), v = -equity(e); if (v > best) { best = v; o = e; } };
+      const ps = BG.plays({ 1: me, 2: opp }, 1, [a, b]);
+      if (ps.length) for (const p of ps) see(p.me, p.opp); else see(me, opp);
+      const k = (a === b ? 1 : 2) / 36, won = 1 - o[0]; // o is the opponent's view
+      sum[0] += k * won; sum[1] += k * o[3]; sum[2] += k * o[4]; sum[3] += k * o[1]; sum[4] += k * o[2];
+    }
+    return sum;
+  }
+
   /** All plays for `p`, best first: [{ play, me, opp, equity }]. `deep` re-judges the leading ones one roll further. */
   function rank(board, p, dice, { deep = 0, keep = null } = {}) {
     const list = BG.plays(board, p, dice);
@@ -102,5 +116,5 @@
     for (const c of l) { const e = c.equity + (rand() + rand() + rand() - 1.5) * 0.4; if (e > be) { be = e; best = c; } }
     return best.play;
   }
-  return { LEVELS, evaluate, equity, lookahead, rank, judge, grade, choose };
+  return { LEVELS, evaluate, equity, lookahead, outlook, rank, judge, grade, choose };
 });

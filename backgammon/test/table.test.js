@@ -55,7 +55,7 @@ test('winning, score, resign cost, rematch, spectators', () => {
   t.game.board = { 1: [13, 1, 0, 1, ...Array(22).fill(0)], 2: [0, 0, 0, 0, 0, 0, 0, 15, ...Array(18).fill(0)] };
   assert.equal(t.resignCost(2), 2); assert.equal(t.resignCost(1), 1);
   t.handle(a, { t: 'move', play: [[3, 0], [1, 0]] });
-  assert.deepEqual(t.result, { winner: 1, points: 2, reason: 'off' }); assert.deepEqual(b.last('state').score, { 1: 2, 2: 0 }); assert.ok(b.last('state').moves.length);
+  assert.deepEqual(t.result, { winner: 1, points: 2, kind: 2, cube: 1, reason: 'off', match: undefined }); assert.deepEqual(b.last('state').score, { 1: 2, 2: 0 }); assert.ok(b.last('state').moves.length);
   t.handle(a, { t: 'rematch' }); t.handle(b, { t: 'rematch' });
   assert.equal(t.phase, 'play'); assert.equal(t.gameNo, 2); assert.deepEqual(t.score, { 1: 2, 2: 0 });
   t.handle(b, { t: 'resign' }); assert.deepEqual(t.score, { 1: 3, 2: 0 });

@@ -34,3 +34,14 @@ owns the game, dice and coach. Nothing here has been built yet.
 - Push: the Worker has the key id, team and bundle id. It still needs the secret: `npx wrangler secret put APNS_KEY -c
   backgammon/wrangler.jsonc`, fed straight from the .p8 file and never printed. **Ask Matt before doing this**, and before anything
   is uploaded to TestFlight.
+
+## The doubling cube and matches
+
+Everything is in `docs/PROTOCOL.md` (`double`, `take`, `drop`, `cube`, `noDouble`, `target`, `result.match`). As on the web:
+
+- New game: "Play to" (No limit, 3, 5, 7) and "Doubling cube" (Off, On), remembered.
+- The cube sits on the bar, in the middle showing 64 and turned sideways until it's used, then at its holder's end. While offered it's
+  on the board, larger, showing the new stake. Faded in a Crawford game.
+- When you may double, the Undo button reads "Double" and asks to confirm. Answering, it reads "Drop" (also confirmed) and the main
+  button "Take it at 2".
+- The coach's card for cube decisions: "Let me think", "Double anyway", "Roll instead".

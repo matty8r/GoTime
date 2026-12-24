@@ -127,7 +127,11 @@ function lobbyErr(t) { const e = $('#lobbyErr'); e.textContent = t || ''; e.hidd
 
 let mode = store.get('bg.mode', 'friend') === 'computer' ? 'computer' : 'friend';
 let botLevel = store.get('bg.bl', 'basic') === 'strong' ? 'strong' : 'basic';
+let target = Number(store.get('bg.target', '0')); if (![0, 3, 5, 7].includes(target)) target = 0;
+let cubeOn = store.get('bg.cube', '0') === '1';
 function paintNew() {
+  document.querySelectorAll('#targetSeg button').forEach((b) => b.classList.toggle('on', Number(b.dataset.target) === target));
+  document.querySelectorAll('#cubeSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.cube === '1') === cubeOn));
   document.querySelectorAll('#modeSeg button').forEach((b) => b.classList.toggle('on', b.dataset.mode === mode));
   document.querySelectorAll('#botLevel button').forEach((b) => b.classList.toggle('on', b.dataset.level === botLevel));
   $('#botOpts').hidden = mode !== 'computer';
@@ -135,6 +139,8 @@ function paintNew() {
 }
 paintNew();
 $('#modeSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.mode; store.set('bg.mode', mode); paintNew(); haptic(); });
+$('#targetSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; target = Number(b.dataset.target); store.set('bg.target', target); paintNew(); haptic(); });
+$('#cubeSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; cubeOn = b.dataset.cube === '1'; store.set('bg.cube', cubeOn ? '1' : '0'); paintNew(); haptic(); });
 $('#botLevel').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; botLevel = b.dataset.level; store.set('bg.bl', botLevel); paintNew(); haptic(); });
 const nameEl = $('#name'), codeEl = $('#code');
 nameEl.value = myName;
@@ -147,7 +153,7 @@ $('#createBtn').addEventListener('click', async () => {
   if (!needName()) return;
   const btn = $('#createBtn'); btn.disabled = true;
   try {
-    const r = await fetch('api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mode === 'computer' ? { vs: { level: botLevel } } : {}) });
+    const r = await fetch('api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ cube: cubeOn, target, ...(mode === 'computer' ? { vs: { level: botLevel } } : {}) }) });
     if (!r.ok) throw new Error('bad status');
     enterRoom((await r.json()).room);
   } catch { lobbyErr('Couldn’t reach the game server. Check your connection and try again.'); }
@@ -250,6 +256,7 @@ let coachPref = store.get('bg.coach', 'bad'); if (!COACH[coachPref]) coachPref =
 const me = () => (S && S.you) || 0;
 const seen = () => me() || 1;      // whose side of the board we're sitting on
 const myTurn = () => !!(S && S.phase === 'play' && me() && S.turn === me());
+const mayDouble = () => myTurn() && S.stage === 'roll' && !!S.cube && S.noDouble === '';
 const moving = () => myTurn() && S.stage === 'move' && !pending;
 
 /** The position with my unsent steps applied. */
@@ -308,9 +315,11 @@ function paintReview() {
   line(m ? `${i} of ${last} · ${nameOf(m.p)} ${m.dice.join('-')}: ${m.notation}` : 'The start');
   if (m && m.best) line(`${lossWords(m.loss)[0].toUpperCase() + lossWords(m.loss).slice(1)}, −${m.loss.toFixed(2)}. Better: ${m.best.notation}`, 'rv-bad');
   else line(m && m.loss != null && m.play.length ? 'Good move' : '\u00a0', 'rv-ok');
+  for (const c of (S.cubes || []).filter((c) => c.at === i && c.action !== 'roll')) line(`${nameOf(c.p)} ${{ double: `doubled to ${c.value}`, take: 'took', drop: 'dropped' }[c.action]}${c.best ? ` (−${c.loss.toFixed(2)}: better to ${c.best})` : ''}`, c.best ? 'rv-bad' : 'rv-ok');
+  for (const c of (S.cubes || []).filter((c) => c.at === i && c.action === 'roll')) line(`${nameOf(c.p)} should have doubled here (−${c.loss.toFixed(2)})`, 'rv-bad');
   $('#rvStart').disabled = $('#rvBack').disabled = i === 0;
   $('#rvFwd').disabled = $('#rvEnd').disabled = i === last;
-  const worse = (from, dir) => { for (let k = from + dir; k >= 1 && k <= last; k += dir) if ((S.moves[k - 1].loss || 0) >= 0.08) return k; return 0; };
+  const worse = (from, dir) => { for (let k = from + dir; k >= 1 && k <= last; k += dir) if ((S.moves[k - 1].loss || 0) >= 0.08 || (S.cubes || []).some((c) => c.at === k && c.loss >= 0.08)) return k; return 0; };
   $('#rvMiss').hidden = !worse(0, 1); $('#rvMiss').onclick = () => setReview(worse(i === last ? 0 : i, 1) || worse(0, 1));
 }
 $('#rvSlider').addEventListener('input', (e) => setReview(Number(e.target.value)));
@@ -339,6 +348,8 @@ function onState(s) {
       else if (!mine) fly(old.board, s.last.play.map(([f, t]) => [s.last.p, f, t]));
     }
     if (s.stage === 'move' && s.dice && (newGame || old.stage !== 'move' || old.phase === 'waiting')) { diceT0 = performance.now(); clatter(); }
+    if (s.stage === 'double' && old.stage !== 'double') { clack(1, 0.7); haptic(20); }
+    if (old.stage === 'double' && s.stage === 'roll' && s.phase === 'play') { clack(1, 0.9); if (s.turn === me()) toast(`${nameOf(3 - me())} takes. You’re playing for ${s.cube.value}.`, 'info', 3500); }
     done = []; selPt = 0; drag = null; advice = showing = null;
   }
   // Bring my usual coach setting to a table I've just sat down at.
@@ -376,15 +387,24 @@ function onCoach(m) {
   if (!S || m.moveNumber !== S.moveNumber) return;
   pending = false; advice = m; blip(); haptic(20); ui(); requestDraw();
 }
+const CUBE_DO = { roll: 'Roll', double: 'Double', take: 'Take', drop: 'Drop' };
 function paintCoach() {
   const c = $('#coachCard'); c.hidden = !advice; if (!advice) return;
+  const cube = advice.cube; $('#coachBack').textContent = cube ? 'Let me think' : 'Take it back';
+  $('#coachPlay').textContent = cube ? `${CUBE_DO[cube]} anyway` : 'Play it anyway'; $('#coachShow').textContent = cube ? `${CUBE_DO[advice.best]} instead` : 'Show me the better move';
+  if (cube) {
+    $('#coachTitle').textContent = { roll: 'You should double first', double: 'It’s not time to double', take: 'You should drop this', drop: 'You should take this' }[cube];
+    $('#coachBody').textContent = `${{ roll: 'Rolling without doubling', double: 'Doubling now', take: 'Taking', drop: 'Dropping' }[cube]} gives up about ${advice.loss.toFixed(2)} points on average${S.cube.value > 1 ? `, times the ${S.cube.value} on the cube` : ''}.`;
+    return;
+  }
   const word = { any: 'There’s a better move', slight: 'That’s slightly bad', bad: 'That’s a bad move', verybad: 'That’s a very bad move' }[advice.grade];
   $('#coachTitle').textContent = word;
   $('#coachBody').textContent = `${advice.notation} gives up about ${advice.loss.toFixed(2)} points on average, compared with the best move for this roll.`;
 }
 $('#coachBack').addEventListener('click', () => { advice = null; done = []; selPt = 0; haptic(6); ui(); requestDraw(); });
-$('#coachPlay').addEventListener('click', () => { const p = advice.play; advice = null; pending = true; send({ t: 'move', play: p, confirm: true }); haptic(10); ui(); });
+$('#coachPlay').addEventListener('click', () => { if (advice.cube) return cubeAct(advice.cube, true); const p = advice.play; advice = null; pending = true; send({ t: 'move', play: p, confirm: true }); haptic(10); ui(); });
 $('#coachShow').addEventListener('click', () => {
+  if (advice.cube) return cubeAct(advice.best, true);
   showing = { play: advice.best, notation: advice.bestNotation }; advice = null; selPt = 0;
   done = showing.play.slice(); fly(S.board, done.map(([f, t]) => [me(), f, t])); ui();
 });
@@ -538,9 +558,20 @@ function frame(now) {
   if (from && idle) for (const to of targets(from).keys()) markTarget(to); // on top, or a checker already there would hide it
   if (air) checker(ctx, air[0], air[1], air[2], G.r * (1 + air[3] * 0.12), { lift: air[3] });
   if (rv && rvIdx) arrows(S.moves[rvIdx - 1]);
+  if (S.cube && !rv && S.phase !== 'waiting') drawCube();
   drawDice(now, rv); if (now - diceT0 < ROLL_MS) again = true;
   if (drag && drag.moved) checker(ctx, me(), drag.x, drag.y - G.r * 1.1, G.r * 1.22, { lift: 1 });
   if (again) requestDraw();
+}
+/** The cube sits on the bar: in the middle, or at the end of whoever holds it. While it's being offered it's out on the board. */
+function drawCube() {
+  const { value, owner, crawford } = S.cube, offered = S.stage === 'double' && S.phase === 'play', s = offered ? G.u * 1.5 : G.bar * 0.8, mid = (G.top + G.bot) / 2;
+  const cx = offered ? (S.turn === seen() ? G.x0 + G.u * 9 + G.bar : G.x0 + G.u * 3) : G.x0 + G.u * 6 + G.bar / 2, cy = offered || !owner ? mid : owner === seen() ? G.bot - s * 0.55 : G.top + s * 0.55;
+  const n = offered ? value * 2 : value === 1 ? 64 : value, x = ctx;
+  x.save(); x.translate(cx, cy); x.globalAlpha = crawford ? 0.35 : 1; if (owner && owner !== seen()) x.rotate(Math.PI); else if (!owner && !offered) x.rotate(-Math.PI / 2);
+  x.shadowColor = offered ? 'rgba(255,200,90,.9)' : 'rgba(0,0,0,.6)'; x.shadowBlur = offered ? 16 : 6; x.shadowOffsetY = offered ? 0 : 2;
+  const g = x.createLinearGradient(-s / 2, -s / 2, s / 2, s / 2); g.addColorStop(0, '#fffdf6'); g.addColorStop(1, '#d8caa9'); x.fillStyle = g; x.beginPath(); x.roundRect(-s / 2, -s / 2, s, s, s * 0.18); x.fill(); x.shadowColor = 'transparent';
+  x.strokeStyle = 'rgba(120,98,60,.6)'; x.lineWidth = 1; x.stroke(); x.fillStyle = '#7d2414'; x.font = `800 ${Math.round(s * 0.55)}px ui-rounded, system-ui, sans-serif`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, 0, s * 0.03); x.restore();
 }
 function markTarget(to) {
   const b = live(), n = b[me()][to], hit = to > 0 && b[3 - me()][25 - to] === 1;
@@ -560,6 +591,7 @@ function arrows(m) { // review: how each checker got where it is
 }
 function drawDice(now, rv) {
   let dice = S.dice, p = S.turn, dim = false;
+  if (S.stage === 'double' && !rv && S.phase === 'play') return; // the cube is there instead
   if (rv) { const m = rvIdx ? S.moves[rvIdx - 1] : null; if (!m) return; dice = m.dice; p = m.p; }
   else if (!dice) { if (!S.last || S.phase === 'waiting') return; dice = S.last.dice; p = S.last.p; dim = now - diceT0 > ROLL_MS && !flight; } // the roll just played stays on the table, faded
   const s = G.u * 1.18, mine = p === seen(), cx = mine ? G.x0 + G.u * 9 + G.bar : G.x0 + G.u * 3, cy = (G.top + G.bot) / 2;
@@ -628,7 +660,9 @@ function whyNot(from, to) {
   if (to === 0 && BG.highest(m) > 6) return 'You can’t bear off until all your checkers are home.';
   return to < 0 ? 'That checker can’t move with what’s left of this roll.' : 'That doesn’t fit your dice.';
 }
-function roll() { pending = true; send({ t: 'roll' }); haptic(12); ui(); }
+/** Roll, double, take or drop. */
+function cubeAct(t, confirm) { if (pending) return; pending = true; advice = null; send({ t, confirm: confirm || undefined }); haptic(12); ui(); }
+function roll() { if (pending || advice) return; pending = true; send({ t: 'roll' }); haptic(12); ui(); }
 
 /* ───────────────────────── HUD ───────────────────────── */
 function fillPlayer(el, color) {
@@ -643,7 +677,7 @@ function fillPlayer(el, color) {
   } else sub.textContent = NAMES[color];
   const rv = rvIdx !== null && replay();
   $('.pipn', el).textContent = rv ? BG.pips(rv[rvIdx][color]) : done.length && !advice ? BG.pips(live()[color]) : S.pips[color];
-  $('.ptsn', el).textContent = S.score[color];
+  $('.ptsn', el).textContent = S.score[color]; $('.ptsn', el).nextElementSibling.textContent = S.target ? `of ${S.target}` : 'points';
   el.classList.toggle('turn', S.phase === 'play' && S.turn === color);
 }
 function ui() {
@@ -652,25 +686,27 @@ function ui() {
   $('#roomTag').textContent = S.room + (S.watchers ? ` · ${S.watchers} watching` : '');
   const L = $('#leftBtn'), M = $('#mainBtn'), st = $('#status'); st.textContent = '';
   const say = (t, small) => { st.append(t); if (small) { const s = document.createElement('small'); s.textContent = ' · ' + small; st.append(s); } };
-  let mainTxt = 'Roll', mainOn = false;
+  let mainTxt = 'Roll', mainOn = false, leftTxt = 'Undo', leftOn = !!(moving() && done.length && !advice);
   if (S.phase === 'waiting') { say(`Waiting for a friend. Code ${S.room}`); mainTxt = 'Invite a friend'; mainOn = true; }
   else if (S.phase === 'play') {
     const l = S.last, last = l ? `${l.p === me() ? 'you' : nameOf(l.p)}: ${l.dice.join('-')} ${l.notation}` : '';
-    if (!me()) say(`Watching. ${nameOf(S.turn)} to ${S.stage === 'roll' ? 'roll' : 'move'}`, last);
+    const stake = S.cube ? S.cube.value : 1, doubler = 3 - S.turn;
+    if (!me()) say(`Watching. ${nameOf(S.turn)} to ${{ roll: 'roll', move: 'move', double: 'answer a double' }[S.stage]}`, last);
+    else if (S.stage === 'double' && myTurn()) { say(`${nameOf(doubler)} doubles to ${stake * 2}`, `dropping costs ${stake}`); leftTxt = 'Drop'; leftOn = !pending && !advice; mainTxt = pending ? 'One moment…' : `Take it at ${stake * 2}`; mainOn = !pending; }
     else if (myTurn()) {
-      if (S.stage === 'roll') { say('Your roll', last); mainTxt = pending ? 'Rolling…' : 'Roll the dice'; mainOn = !pending; }
+      if (S.stage === 'roll') { say('Your roll', last); mainTxt = pending ? 'Rolling…' : 'Roll the dice'; mainOn = !pending; if (mayDouble()) { leftTxt = 'Double'; leftOn = !pending && !advice; } if (S.cube && S.cube.crawford && !last) say('', 'no doubling this game'); }
       else if (showing) { say(`Better: ${showing.notation}`, 'press Done to play it'); mainTxt = 'Done'; mainOn = complete(); }
       else if (complete()) { say(BG.notation(S.board, me(), done), 'press Done'); mainTxt = 'Done'; mainOn = !pending; }
       else { say(`You rolled ${S.dice.join('-')}`, live()[me()][25] ? 'bring in your checker from the bar' : selPt ? 'tap where it goes' : 'tap or drag a checker'); mainTxt = pending ? 'Playing…' : 'Done'; }
     } else {
-      say(`${nameOf(S.turn)} is ${S.stage === 'roll' ? 'about to roll' : `playing ${S.dice.join('-')}`}`, last); mainTxt = 'Waiting…';
+      say(S.stage === 'double' ? `You doubled to ${stake * 2}. ${nameOf(S.turn)} is deciding` : `${nameOf(S.turn)} is ${S.stage === 'roll' ? 'about to roll' : `playing ${S.dice.join('-')}`}`, last); mainTxt = 'Waiting…';
       if (canNudge()) { mainTxt = `Nudge ${nameOf(S.turn)}`; mainOn = true; }
     }
   } else {
     say(rvIdx !== null ? 'Reviewing the game' : resultLine());
-    const voted = S.rematch.includes(me()); mainTxt = voted ? 'Waiting for ' + nameOf(3 - me()) : 'Rematch'; mainOn = !!me() && !voted;
+    const voted = S.rematch.includes(me()); mainTxt = voted ? 'Waiting for ' + nameOf(3 - me()) : again(); mainOn = !!me() && !voted;
   }
-  L.disabled = !(moving() && done.length && !advice); M.textContent = mainTxt; M.disabled = !mainOn || !!advice;
+  L.textContent = leftTxt; L.disabled = !leftOn; M.textContent = mainTxt; M.disabled = !mainOn || !!advice;
   const canResign = !!(me() && S.phase === 'play');
   $('#menu [data-act=resign]').hidden = !canResign;
   $('#menu [data-act=sound]').textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
@@ -683,20 +719,23 @@ function ui() {
 const KIND = { 1: 'a single game', 2: 'a gammon', 3: 'a backgammon' };
 function resultLine() {
   const r = S.result; if (!r) return '';
-  return r.reason === 'resign' ? `${nameOf(3 - r.winner)} resigned. ${nameOf(r.winner)} gets ${r.points}` : `${nameOf(r.winner)} wins ${KIND[r.points]} (${r.points})`;
+  const kind = r.kind || r.points, x = r.cube > 1 ? `${kind} × ${r.cube} = ${r.points}` : r.points;
+  if (r.reason === 'drop') return `${nameOf(3 - r.winner)} dropped the double. ${nameOf(r.winner)} gets ${r.points}`;
+  return r.reason === 'resign' ? `${nameOf(3 - r.winner)} resigned. ${nameOf(r.winner)} gets ${x}` : `${nameOf(r.winner)} wins ${KIND[kind]} (${x})`;
 }
+const again = () => (!S.target ? 'Rematch' : S.result && S.result.match ? 'New match' : 'Next game');
 function fillResult() {
   const r = S.result, won = me() && r.winner === me();
   $('#resChip').className = 'trophy chip c' + r.winner;
-  $('#resTitle').textContent = !me() ? `${nameOf(r.winner)} wins` : won ? 'You win!' : 'You lost.';
-  $('#resBody').textContent = `${resultLine()}. The score is ${nameOf(1)} ${S.score[1]}, ${nameOf(2)} ${S.score[2]}.`;
+  $('#resTitle').textContent = !me() ? `${nameOf(r.winner)} wins` : r.match ? (won ? 'You win the match!' : 'You lost the match.') : won ? 'You win!' : 'You lost.';
+  $('#resBody').textContent = `${resultLine()}. The score is ${nameOf(1)} ${S.score[1]}, ${nameOf(2)} ${S.score[2]}${S.target && !r.match ? `, playing to ${S.target}` : ''}.`;
   const box = $('#resStats'); box.textContent = '';
   for (const p of [seen(), 3 - seen()]) {
     const ms = (S.moves || []).filter((m) => m.p === p && m.loss != null); if (!ms.length) continue;
     const bad = ms.filter((m) => m.loss >= 0.08).length, avg = ms.reduce((s, m) => s + m.loss, 0) / ms.length, d = document.createElement('div');
-    d.textContent = `${nameOf(p)}: ${bad} bad move${bad === 1 ? '' : 's'}, ${avg.toFixed(3)} points lost per move`; box.appendChild(d);
+    d.textContent = `${nameOf(p)}: ${bad} bad move${bad === 1 ? '' : 's'}, ${avg.toFixed(3)} points lost per move${((n) => (n ? `, ${n} bad cube decision${n > 1 ? 's' : ''}` : ''))((S.cubes || []).filter((c) => c.p === p && c.loss >= 0.08).length)}`; box.appendChild(d);
   }
-  const voted = S.rematch.includes(me()), b = $('#rematchBtn'); b.textContent = voted ? 'Waiting for opponent…' : 'Rematch'; b.disabled = !me() || voted;
+  const voted = S.rematch.includes(me()), b = $('#rematchBtn'); b.textContent = voted ? 'Waiting for opponent…' : again(); b.disabled = !me() || voted;
 }
 
 /* ───────────────────────── in-app confirm ───────────────────────── */
@@ -714,11 +753,14 @@ function askConfirm({ title, body, ok, danger }) {
 async function resign() {
   const live = S && me() && S.phase === 'play';
   if (!live) return;
-  if (await askConfirm({ title: 'Resign this game?', body: `${nameOf(3 - me())} gets the ${!S.board[me()][0] && BG.highest(S.board[3 - me()]) <= 6 ? '2 points of a gammon' : 'point'}. You can start a rematch afterwards.`, ok: 'Resign', danger: true })) { send({ t: 'resign' }); haptic(12); }
+  if (await askConfirm({ title: 'Resign this game?', body: `${nameOf(3 - me())} gets ${((n) => `${n} point${n > 1 ? 's' : ''}`)((!S.board[me()][0] && BG.highest(S.board[3 - me()]) <= 6 ? 2 : 1) * (S.cube ? S.cube.value : 1))}. You can start a rematch afterwards.`, ok: 'Resign', danger: true })) { send({ t: 'resign' }); haptic(12); }
 }
 
 /* ───────────────────────── buttons ───────────────────────── */
-$('#leftBtn').addEventListener('click', () => { if (!done.length || flight) return; done = showing ? [] : done.slice(0, -1); showing = null; selPt = 0; clack(0.4, 1.3); haptic(6); ui(); requestDraw(); });
+$('#leftBtn').addEventListener('click', async () => {
+  if (mayDouble()) { if (await askConfirm({ title: `Double to ${S.cube.value * 2}?`, body: `${nameOf(3 - me())} can drop and lose ${S.cube.value}, or play on for ${S.cube.value * 2} and hold the cube.`, ok: 'Double' }) && mayDouble()) cubeAct('double'); return; }
+  if (myTurn() && S.stage === 'double') { if (await askConfirm({ title: 'Drop the double?', body: `You lose this game and ${nameOf(3 - me())} gets ${S.cube.value}.`, ok: 'Drop', danger: true }) && myTurn() && S.stage === 'double') cubeAct('drop'); return; }
+  if (!done.length || flight) return; done = showing ? [] : done.slice(0, -1); showing = null; selPt = 0; clack(0.4, 1.3); haptic(6); ui(); requestDraw(); });
 // A nudge is a text message you send yourself: it opens Messages with the game link ready to go.
 function canNudge() {
   const o = me() && 3 - me(), p = o && S.players[o];
@@ -737,7 +779,8 @@ async function nudge() {
 $('#mainBtn').addEventListener('click', () => {
   if (canNudge()) return nudge();
   if (S.phase === 'play' && myTurn()) {
-    if (S.stage === 'roll') { if (!pending) roll(); }
+    if (S.stage === 'double') cubeAct('take');
+    else if (S.stage === 'roll') { if (!pending) roll(); }
     else if (complete()) { pending = true; const play = done; send({ t: 'move', play, confirm: !!showing }); haptic(10); ui(); }
   } else if (S.phase === 'waiting' && !S.bot) invite();
   else if (S.phase === 'done') send({ t: 'rematch' });
