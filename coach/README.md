@@ -1,0 +1,24 @@
+# The Go coach
+
+Before a coached move counts, `judge.mjs` compares it with the best move the engine can find and reports how many
+points it gives up. `lib/room.js` decides whether that is worth a warning (levels in `COACH`).
+
+| File | What it is |
+| --- | --- |
+| `engine.cpp` | The engine: runs the network and a small tree search. Rules, ladders and input features are KataGo's own code, compiled in. |
+| `engine.wasm` | Built by `build.sh` (Emscripten and a KataGo checkout needed). Committed, so nobody needs those to deploy. |
+| `engine.mjs`, `judge.mjs` | Loading it, and turning a search into a verdict. |
+| `net/b10.bin` | KataGo's `g170-b10c128-s1141046784-d204142634` network, converted by `export.py` to half precision (6 MB). |
+| `KATAGO-LICENSE` | KataGo's licence (MIT), which covers its code and the network here. |
+
+    git clone https://github.com/lightvector/KataGo ~/katago && coach/build.sh ~/katago
+    python3 coach/export.py g170e-b10c128-s1141046784-d204142634.bin.gz coach/net/b10.bin half
+
+On Cloudflare the network is a static asset that only the Worker can read (`NET` in `wrangler.jsonc`), and the engine runs
+inside the game's own Durable Object. It reads ahead while a coached player is deciding, so the verdict is quick.
+
+## How it was checked
+
+* **Same answers as KataGo.** On 36 positions (12 each on 9×9, 13×13 and 19×19) one look at the position gives the same
+  win rate, score, move probabilities and ownership as KataGo v1.16.4, to within 0.0001 at full precision. Half precision
+  moves the score by at most 0.05 points. (8-bit weights moved it by up to 2, so they aren't used.)

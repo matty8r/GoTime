@@ -4,8 +4,9 @@
   "main": "worker/index.js",
   "compatibility_date": "2025-09-01",
 
-  // The UI is embedded in the script (worker/bundle.cjs -> assets.generated.js), so there is no
-  // separate static-asset upload.
+  // The UI is embedded in the script (worker/bundle.cjs -> assets.generated.js). The only static asset is the
+  // coach's network, which the Worker reads itself; run_worker_first means visitors never reach it directly.
+  "assets": { "directory": "coach/net", "binding": "NET", "run_worker_first": true },
 
   // One Durable Object per game room (SQLite-backed, so it works on the free plan).
   "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GoRoom" }, { "name": "CLIENTS", "class_name": "GoClient" }] },

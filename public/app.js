@@ -106,6 +106,7 @@ function onMsg(m) {
     case 'chatlog': msgs.innerHTML = ''; unread = 0; resetStrip(); m.msgs.forEach((x) => addChat(x, true)); updateBadge(); break;
     case 'chat': addChat(m.msg); break;
     case 'illegal': onIllegal(m); break;
+    case 'coach': onCoach(m); break;
     case 'error':
       if (m.fatal) {
         if (intent && intent.room) forgetGame(intent.room);
@@ -266,6 +267,16 @@ function game() {
   }
   return gameLike;
 }
+// The coach (the server's; see docs/PROTOCOL.md). Levels are points given up on the final score.
+const COACH = { off: 'Off', any: 'Any mistake', slight: 'Slightly bad moves', bad: 'Bad moves', verybad: 'Very bad moves' };
+let coachPref = store.get('gt.coach', 'bad'); if (!COACH[coachPref]) coachPref = 'bad';
+let advice = null;         // the coach's message about the move I just tried
+let trying = null;         // {x,y} the move I've sent, shown until the server answers
+let showing = null;        // [x,y] the coach's better move, while it's on the board
+const coachSent = new Set();
+const coached = () => !!me() && (S.players[me()].coach || 'off') !== 'off';
+const pts = (n) => { const r = n >= 10 ? Math.round(n) : Math.round(n * 2) / 2; return `${r} point${r === 1 ? '' : 's'}`; };
+const spot = ([x, y]) => (x < 0 ? 'passing' : Go.coord(S.size, x, y));
 const me = () => (S && S.you) || 0;
 const myTurn = () => S && S.phase === 'play' && me() && S.turn === me();
 
@@ -296,6 +307,7 @@ function viewState() {
   const g = st[rvIdx];
   return { board: g.board, lastMove: g.lastMove, captures: g.captures, ko: -1, dead: [], rv: true };
 }
+const noteAt = (i) => (S.notes || []).find((k) => k.n === i);
 function setReview(i) {
   const st = replay(); if (!st) return;
   i = Math.max(0, Math.min(st.length - 1, i));
@@ -311,6 +323,11 @@ function paintReview() {
   const lm = st[i].lastMove;
   const what = i === 0 ? 'Empty board' : lm.pass ? `${nameOf(lm.color)} passed` : `${nameOf(lm.color)} played ${Go.coord(S.size, lm.x, lm.y)}`;
   $('#reviewLabel').innerHTML = `Move ${i} of ${last} <small>· ${what.replace(/</g, '&lt;')}</small>`;
+  const n = noteAt(i), el = $('#rvNote'), bad = n && n.loss >= 1.5;
+  $('#rvNote').hidden = !(S.notes || []).length;
+  el.textContent = !n ? '\u00a0' : bad ? `Gave up about ${pts(n.loss)}. Better: ${spot(n.best)}` : 'Good move'; el.className = bad ? 'bad' : 'ok';
+  const worse = (from) => { const w = (S.notes || []).find((k) => k.n > from && k.loss >= 6); return w ? w.n : 0; };
+  $('#rvMiss').hidden = !worse(0); $('#rvMiss').onclick = () => setReview(worse(i === last ? 0 : i) || worse(0));
   $('#rvStart').disabled = $('#rvBack').disabled = i === 0;
   $('#rvFwd').disabled = $('#rvEnd').disabled = i === last;
 }
@@ -323,7 +340,12 @@ $('#rvEnd').addEventListener('click', () => setReview(Infinity));
 function onState(s) {
   const old = S;
   const fresh = !old || old.room !== s.room;
-  S = s; gameLike = null; pending = false;
+  S = s; gameLike = null;
+  if (!old || fresh || s.moveNumber !== old.moveNumber || s.phase !== old.phase || s.game !== old.game || !s.you) { pending = false; trying = advice = showing = null; }
+  // Bring my usual coach setting to a game I've just sat down at.
+  if (s.you && (s.phase === 'play' || s.phase === 'waiting') && s.moveNumber <= 1 && s.game === 1 && s.players[s.you].coach === 'off' && coachPref !== 'off' && !coachSent.has(s.room)) {
+    coachSent.add(s.room); send({ t: 'coach', level: coachPref });
+  }
   if (!old || old.room !== s.room || s.phase !== 'done') rvIdx = null;
   intent = { room: s.room };
   rememberGame(s);
@@ -360,8 +382,54 @@ function onMove(lm, old) {
 
 function nameOf(color) { const p = S && S.players[color]; return p ? p.name : NAMES[color]; }
 
+/* ───────────────────────── the coach ───────────────────────── */
+function onCoach(m) {
+  if (!S || m.moveNumber !== S.moveNumber) return;
+  pending = false; trying = null; advice = m; blip(); haptic(20); ui(); requestDraw();
+}
+function paintCoach() {
+  const c = $('#coachCard'); c.hidden = !advice; if (!advice) return;
+  const mv = advice.move, name = mv[0] < 0 ? 'Passing' : spot(mv), r = advice.reply;
+  $('#coachTitle').textContent = { any: 'There’s a better move', slight: 'That’s slightly bad', bad: 'That’s a bad move', verybad: 'That’s a very bad move' }[advice.grade];
+  $('#coachBody').textContent = `${name} gives up about ${pts(advice.loss)}.${r && r[0] >= 0 ? ` ${NAMES[Go.opp(me())]}’s best answer is ${spot(r)}.` : ''}`;
+}
+$('#coachBack').addEventListener('click', () => { advice = null; haptic(6); ui(); requestDraw(); });
+$('#coachPlay').addEventListener('click', () => { const [x, y] = advice.move; submit(x < 0 ? null : { x, y }, true); haptic(10); });
+$('#coachShow').addEventListener('click', () => {
+  const b = advice.best; advice = null;
+  if (b[0] < 0) toast('The coach would pass here.', 'info');
+  else { showing = b; setSel({ x: b[0], y: b[1] }); }
+  ui(); requestDraw();
+});
+function paintCoachPick() {
+  document.querySelectorAll('.coach-pick button').forEach((b) => { const on = b.dataset.coach === coachPref; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+  $('.coach-lobby summary').textContent = coachPref === 'off' ? 'Coach: off' : `Coach warns about: ${COACH[coachPref].toLowerCase()}`;
+}
+document.querySelectorAll('.coach-pick').forEach((el) => {
+  el.innerHTML = Object.entries({ off: 'Never warns you', any: 'Loses 1½ points or more', slight: '3 or more', bad: '6 or more', verybad: '12 or more' })
+    .map(([k, d]) => `<button type="button" role="radio" data-coach="${k}">${COACH[k]}<small>${d}</small></button>`).join('');
+  el.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    coachPref = b.dataset.coach; store.set('gt.coach', coachPref); paintCoachPick(); haptic(6);
+    if (S && me()) { coachSent.add(S.room); send({ t: 'coach', level: coachPref }); }
+  });
+});
+paintCoachPick();
+const openCoach = () => { if (S && me()) coachPref = S.players[me()].coach || 'off'; paintCoachPick(); $('#coachSet').hidden = false; };
+$('#coachChip').addEventListener('click', openCoach);
+/** Send a move (null to pass). With the coach on, the answer may be its warning instead. */
+let submits = 0;
+function submit(p, confirm) {
+  if (pending) return;
+  const n = ++submits;
+  pending = true; trying = p; advice = showing = null; sel = null; selErr = null;
+  send({ ...(p ? { t: 'move', x: p.x, y: p.y } : { t: 'pass' }), confirm: confirm || undefined });
+  ui(); requestDraw();
+  setTimeout(() => { if (n === submits && pending) { pending = false; trying = null; send({ t: 'sync' }); ui(); requestDraw(); } }, 8000); // safety net if a reply is lost
+}
+
 function onIllegal(m) {
-  pending = false;
+  pending = false; trying = null;
   buzz(); haptic(30);
   toast(m.message, 'err', 4200, m.y);
   shake();
@@ -598,6 +666,20 @@ function draw(now = performance.now()) {
     }
   }
 
+  // the move I've sent (waiting for the server), or the one the coach is unhappy with and the best answer to it
+  const ring = ([x, y], color, dash) => {
+    const [px, py] = pt(x, y); g.save(); g.strokeStyle = color; g.lineWidth = Math.max(2, cell * 0.11); if (dash) g.setLineDash([cell * 0.18, cell * 0.12]);
+    g.beginPath(); g.arc(px, py, R * 1.06, 0, 6.3); g.stroke(); g.restore();
+  };
+  if (trying) { const [px, py] = pt(trying.x, trying.y); drawStone(g, me(), px, py, 1, 0.85); }
+  if (advice && advice.move[0] >= 0) {
+    const [px, py] = pt(...advice.move); drawStone(g, me(), px, py, 1, 0.75); ring(advice.move, 'rgba(215,50,30,.95)');
+    const r = advice.reply; if (r && r[0] >= 0 && !V.board[r[1] * n + r[0]]) { const [qx, qy] = pt(...r); drawStone(g, Go.opp(me()), qx, qy, 0.9, 0.45); }
+  }
+  if (showing) ring(showing, 'rgba(40,150,70,.95)');
+  const note = S.phase === 'done' && resultDismissed && noteAt(rvIdx === null ? S.moves.length : rvIdx);
+  if (note && note.loss >= 1.5 && note.best[0] >= 0 && !V.board[note.best[1] * n + note.best[0]]) ring(note.best, 'rgba(40,150,70,.95)', true);
+
   // illegal-move pulse
   for (const a of anims) if (a.k === 'pulse') {
     const e = (now - a.t0) / a.dur; if (e < 0 || e > 1) continue;
@@ -653,6 +735,8 @@ canvas.addEventListener('pointerdown', (e) => {
   }
   if (S.phase !== 'play') return;
   if (!me()) return;
+  if (pending) return;
+  if (advice) { advice = null; ui(); }
   if (!myTurn()) { toast(`It’s ${nameOf(S.turn)}’s turn — hang tight.`, 'info', 1800); return; }
 
   try { canvas.setPointerCapture(e.pointerId); } catch {}
@@ -703,10 +787,7 @@ canvas.addEventListener('pointercancel', (e) => endPointer(e, true));
 function placeSel() {
   if (typing()) return;
   if (!sel || selErr || !myTurn() || pending) return;
-  pending = true;
-  send({ t: 'move', x: sel.x, y: sel.y });
-  sel = null; selErr = null; ui();
-  setTimeout(() => { pending = false; ui(); }, 2500); // safety net if a reply is lost
+  submit(sel);
 }
 
 /* ───────────────────────── HUD ───────────────────────── */
@@ -718,7 +799,7 @@ function fillPlayer(el, color) {
   sub.textContent = '';
   if (p) {
     const d = document.createElement('span'); d.className = 'dot' + (p.online ? '' : ' off'); sub.appendChild(d);
-    sub.appendChild(document.createTextNode(`${NAMES[color]} · ${p.bot ? 'computer' : p.online ? 'online' : 'away'}`));
+    sub.appendChild(document.createTextNode(`${NAMES[color]} · ${p.bot ? 'computer' : p.online ? 'online' : 'away'}${!p.bot && p.coach && p.coach !== 'off' ? ` · coach: ${COACH[p.coach].toLowerCase()}` : ''}`));
   } else sub.textContent = NAMES[color];
   $('.capn', el).textContent = viewState().captures[color];
   el.classList.toggle('turn', S.phase === 'play' && S.turn === color);
@@ -742,12 +823,14 @@ function ui() {
     const last = lm ? (lm.pass ? `${nm(lm.color)} passed` : `${nm(lm.color)} played ${Go.coord(n, lm.x, lm.y)}`) : '';
     if (!me()) status = `Watching · ${nm(S.turn)} to move`;
     else if (myTurn()) {
-      if (selErr) status = `<span style="color:var(--danger)">Not allowed — pick another point</span>`;
+      if (pending && coached()) status = 'The coach is checking…';
+      else if (showing && sel && sel.x === showing[0] && sel.y === showing[1]) status = `The coach suggests <b>${spot(showing)}</b>`;
+      else if (selErr) status = `<span style="color:var(--danger)">Not allowed — pick another point</span>`;
       else if (sel) status = `Tap <b>${Go.coord(n, sel.x, sel.y)}</b> again or press Place`;
       else status = `Your move <small>· ${last || 'tap the board to aim'}</small>`;
       if (!sel && S.ko >= 0) status = `Your move <small>· ko at ${Go.coord(n, S.ko % n, (S.ko / n) | 0)} — can’t retake yet</small>`;
     } else status = `${nm(S.turn)} is thinking… <small>${last ? '· ' + last : ''}</small>`;
-    leftOn = !!myTurn(); mainOn = !!(myTurn() && sel && !selErr && !pending);
+    leftOn = !!(myTurn() && !pending); mainOn = !!(myTurn() && sel && !selErr && !pending);
     mainTxt = myTurn() ? (sel && !selErr ? `Place ${Go.coord(n, sel.x, sel.y)}` : 'Place stone') : 'Waiting…';
     if (canNudge()) { mainTxt = `Nudge ${nm(S.turn)}`; mainOn = true; }
   } else if (S.phase === 'scoring') {
@@ -771,6 +854,9 @@ function ui() {
 
   const canResign = !!(me() && (S.phase === 'play' || S.phase === 'scoring'));
   $('#menu [data-act=resign]').hidden = !canResign; $('#resignLink').hidden = !canResign;
+  $('#menu [data-act=coach]').hidden = $('#coachChip').hidden = !me() || S.phase === 'done' || S.phase === 'scoring';
+  if (me()) $('#coachChip').textContent = coached() ? 'Coach: on' : 'Coach: off';
+  paintCoach();
   $('#menu [data-act=sound]').textContent = 'Sound: ' + (soundOn ? 'on' : 'off');
 
   paintReview();
@@ -792,6 +878,12 @@ function fillResult() {
   $('#resBody').textContent = r.reason === 'resign'
     ? `${nameOf(Go.opp(r.winner))} resigned.`
     : `${nameOf(r.winner)} wins by ${r.margin}. Black ${r.black} · White ${r.white} + ${r.komi} komi.`;
+  const box = $('#resStats'); box.textContent = '';
+  for (const c of [1, 2]) {
+    const ns = (S.notes || []).filter((k) => S.moves[k.n - 1] && S.moves[k.n - 1][2] === c); if (!ns.length) continue;
+    const bad = ns.filter((k) => k.loss >= 6).length, avg = ns.reduce((s, k) => s + k.loss, 0) / ns.length, d = document.createElement('div');
+    d.textContent = `${nameOf(c)}: ${bad} bad move${bad === 1 ? '' : 's'}, ${avg.toFixed(1)} points lost per move`; box.appendChild(d);
+  }
   const voted = S.rematch.includes(me());
   const b = $('#rematchBtn'); b.textContent = voted ? 'Waiting for opponent…' : 'Rematch (swap colours)'; b.disabled = !me() || voted;
 }
@@ -817,7 +909,7 @@ $('#resignLink').addEventListener('click', resign);
 
 /* ───────────────────────── buttons ───────────────────────── */
 $('#leftBtn').addEventListener('click', () => {
-  if (S.phase === 'play') send({ t: 'pass' });
+  if (S.phase === 'play') submit(null);
   else if (S.phase === 'scoring') send({ t: 'resume' });
 });
 // A nudge is a text message you send yourself: it opens Messages with the game link ready to go.
@@ -855,6 +947,7 @@ menu.addEventListener('click', (e) => {
   menu.hidden = true;
   switch (b.dataset.act) {
     case 'invite': if (S.bot) toast('You’re playing the computer — no invite needed.', 'info'); else invite(); break;
+    case 'coach': openCoach(); break;
     case 'learn': openLearn(); break;
     case 'notif': notifClick(); break;
     case 'sound': soundOn = !soundOn; store.set('gt.sound', soundOn ? '1' : '0'); clack(); ui(); break;

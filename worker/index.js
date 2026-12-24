@@ -14,6 +14,8 @@ import { Room, makeCode } from '../lib/room.js';
 import ASSETS from './assets.generated.js';
 import { json, peopleApi, GoClient, CODE_RE } from './people.mjs';
 import { roomHost } from './roomhost.mjs';
+import { Judge } from '../coach/judge.mjs';
+import ENGINE from '../coach/engine.wasm';
 
 export { GoClient };
 
@@ -83,7 +85,15 @@ export default {
   },
 };
 
+// The coach, shared by every room this isolate runs. Its network (6 MB) is a static asset, to keep it out of the script.
+let judge = null;
+const loadJudge = (env) => (judge ||= env.NET.fetch('https://net/b10.bin').then(async (r) => {
+  if (!r.ok) throw new Error('coach network: ' + r.status);
+  return new Judge(ENGINE, await r.arrayBuffer());
+}).catch((e) => { judge = null; throw e; }));
+
 export class GoRoom extends roomHost({
+  judge: loadJudge,
   load: (saved) => Room.deserialize(saved),
   create: (q) => {
     const room = new Room(q.get('code'), Number(q.get('size')));

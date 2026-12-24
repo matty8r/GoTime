@@ -9,7 +9,8 @@ const HOUR_MS = 60 * 60 * 1000;
 // (friends often play a move a day), a week for one nobody joined or that's over. Reminders and the expiry warning
 // come from room.nextNotice() / sendNotices().
 
-export const roomHost = ({ load, create }) => class {
+// judge(env), optional: loads the coach (cached by the caller) for rooms that have coachWanted(). See coach/judge.mjs.
+export const roomHost = ({ load, create, judge }) => class {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
@@ -111,10 +112,35 @@ export const roomHost = ({ load, create }) => class {
       conn.id = id; conn.joined = true;
       this.room.join(conn, msg.name);
     } else if (conn.joined) {
+      if ((msg.t === 'move' || msg.t === 'pass') && !(await this.coachReady())) this.room.judge = null;
+      if (!this.room) return;
       this.room.handle(conn, msg);
     }
     this.remember(ws, conn);
     await this.save();
+    if (msg.t !== 'chat' && msg.t !== 'away') this.ponder();
+  }
+
+  /** Loads the coach if the player to move wants it. Without it the game simply goes on unjudged. */
+  async coachReady() {
+    if (!judge || !this.room.coachWanted()) return false;
+    try { this.room.judge = await judge(this.env); return !!this.room; } catch (e) { console.error('coach', e); return false; }
+  }
+
+  /** Let the coach read ahead while a coached player is deciding, in small steps so that messages still get through. */
+  ponder() {
+    if (!judge || !this.room || !this.room.coachWanted() || !this.room.conns.size) return;
+    const at = () => this.room && `${this.room.gameNo}:${this.room.game.moveNumber}:${this.room.coachWanted()}`, key = at();
+    if (this.pondering === key) return;
+    this.pondering = key;
+    this.ctx.waitUntil((async () => {
+      if (!(await this.coachReady())) return;
+      const j = this.room.judge;
+      for (let i = 0; i < 20 && at() === key; i++) { // a limit, in case other rooms keep borrowing the judge
+        if (j.think(this.room)) return;
+        await new Promise((r) => setTimeout(r, 1));
+      }
+    })().catch((e) => console.error('coach', e)));
   }
 
   async webSocketClose(ws, code) {
@@ -153,7 +179,8 @@ export const roomHost = ({ load, create }) => class {
       if (Date.now() < this.botAt - 100) return this.ctx.storage.setAlarm(this.botAt);
       this.botAt = 0;
       this.room.botStep();
-      return this.save();
+      await this.save();
+      return this.ponder();
     }
     if (!this.room) return;
     const now = Date.now();

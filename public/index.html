@@ -63,6 +63,8 @@
         </div>
       </div>
 
+      <details class="coach-lobby"><summary>Coach: warns you before a bad move</summary><div class="coach-pick" role="radiogroup" aria-label="Coach level"></div></details>
+
       <button id="createBtn" class="btn primary big" type="button">New game</button>
 
       <div class="or"><span>or join a friend</span></div>
@@ -101,10 +103,11 @@
       <div class="caps"><span class="capn">0</span><small>captured</small></div>
     </div>
 
-    <div id="statusRow"><div id="status"></div><button id="resignLink" class="rlink" type="button" hidden>Resign</button></div>
+    <div id="statusRow"><div id="status"></div><button id="coachChip" class="rlink" type="button" hidden>Coach</button><button id="resignLink" class="rlink" type="button" hidden>Resign</button></div>
 
     <div id="review" hidden>
       <div id="reviewLabel"></div>
+      <div id="rvNote"></div>
       <div class="rv-row">
         <button id="rvStart" type="button" aria-label="First move">⏮</button>
         <button id="rvBack" type="button" aria-label="Back one move">◀</button>
@@ -112,6 +115,7 @@
         <button id="rvFwd" type="button" aria-label="Forward one move">▶</button>
         <button id="rvEnd" type="button" aria-label="Last move">⏭</button>
       </div>
+      <button id="rvMiss" class="linkbtn" type="button" hidden>Next bad move →</button>
     </div>
 
     <div id="strip">
@@ -132,10 +136,19 @@
     <div id="menu" hidden>
       <button data-act="invite" type="button">Invite a friend</button>
       <button data-act="notif" type="button">Alerts…</button>
+      <button data-act="coach" type="button">Coach…</button>
       <button data-act="learn" type="button">How to play</button>
       <button data-act="sound" type="button">Sound: on</button>
       <button data-act="resign" type="button" class="danger">Resign</button>
       <button data-act="leave" type="button">My games</button>
+    </div>
+
+    <!-- The coach's warning, over the controls so the board stays in view -->
+    <div id="coachCard" hidden role="alertdialog" aria-labelledby="coachTitle">
+      <b id="coachTitle"></b>
+      <p id="coachBody"></p>
+      <div class="coach-row"><button id="coachBack" class="btn primary" type="button">Take it back</button><button id="coachPlay" class="btn" type="button">Play it anyway</button></div>
+      <button id="coachShow" class="linkbtn" type="button">Show me the better move</button>
     </div>
 
     <!-- Result -->
@@ -144,6 +157,7 @@
         <div class="trophy" id="resChip"></div>
         <h2 id="resTitle"></h2>
         <p id="resBody"></p>
+        <div id="resStats"></div>
         <button id="rematchBtn" class="btn primary big" type="button">Rematch</button>
         <button id="resCloseBtn" class="btn" type="button">Review the game</button>
       </div>
@@ -238,6 +252,9 @@
       <h3>8 · Playing on your phone</h3>
       <p>Touch the board to aim — a ghost stone floats just above your finger. Slide to adjust, lift, then tap it again (or press <b>Place</b>). A red ✕ means the move isn’t legal. <b>New? Try a 9×9 board</b> — games are quick.</p>
 
+      <h3>9 · The coach</h3>
+      <p>Tap <b>Coach</b> under the board to choose when it speaks up, from any mistake to only very bad moves. After the game, <b>Review</b> shows what the coach made of your moves.</p>
+
       <h3>Learn more</h3>
       <ul class="links">
         <li><a href="https://playgo.to/iwtg/en/" target="_blank" rel="noopener">The Interactive Way to Go</a><span>Free, hands-on tutorial with puzzles</span></li>
@@ -273,6 +290,17 @@
   <section id="notifHelp" class="overlay" hidden aria-label="Alerts">
     <div class="learn-head"><b id="notifHelpTitle">Get “your move” alerts</b><button class="x" data-close type="button" aria-label="Close">✕</button></div>
     <div class="learn-body" id="notifHelpBody"></div>
+  </section>
+
+  <!-- ───────── Coach setting ───────── -->
+  <section id="coachSet" class="overlay" hidden aria-label="Coach">
+    <div class="learn-head"><b>Coach</b><button class="x" data-close type="button" aria-label="Close">✕</button></div>
+    <div class="learn-body">
+      <p>After you play a move, and before it counts, the coach compares it with the best move it can find. If you gave up too much, it tells you and lets you take it back.</p>
+      <div class="coach-pick" role="radiogroup" aria-label="Warn me about"></div>
+      <p class="fine">It measures points on the final score. It’s a strong player but reads quickly, so treat close calls as an opinion. Only you see your warnings while you play. Your opponent can see which level you’re on.</p>
+      <p class="fine">The coach’s judgement comes from <a href="https://github.com/lightvector/KataGo" target="_blank" rel="noopener">KataGo</a>, © David J Wu and contributors.</p>
+    </div>
   </section>
 
   <!-- ───────── Confirm ───────── -->

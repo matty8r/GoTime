@@ -4,6 +4,13 @@ const path = require('path');
 const { WebSocketServer } = require('ws');
 const { Rooms } = require('./lib/room.js');
 
+// The coach (optional: without it, games are played unjudged). Moves wait for nothing here; it loads at startup.
+let judge = null;
+import('./coach/judge.mjs').then(({ Judge }) => {
+  const net = fs.readFileSync(path.join(__dirname, 'coach/net/b10.bin'));
+  judge = new Judge(new WebAssembly.Module(fs.readFileSync(path.join(__dirname, 'coach/engine.wasm'))), net);
+}).catch((e) => console.error('No coach:', e.message));
+
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
 const SHARED = path.join(__dirname, 'shared');
@@ -112,7 +119,7 @@ wss.on('connection', (ws) => {
       room.join(conn, msg.name);
       return;
     }
-    if (conn.room) conn.room.handle(conn, msg);
+    if (conn.room) { conn.room.judge = judge; conn.room.handle(conn, msg); }
   });
 
   ws.on('close', () => { if (conn.room) conn.room.leave(conn); });

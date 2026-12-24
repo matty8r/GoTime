@@ -49,8 +49,9 @@ Send `{t:"ping"}` every ~25 s to keep the connection alive, and reconnect with b
 | `t` | Fields | Meaning |
 | --- | --- | --- |
 | `join` | `id, name, room` | Sit down (first free seat), rejoin your seat, or watch if both are taken. |
-| `move` | `x, y` (0-based, `(0,0)` top-left) | Play a stone on your turn. |
-| `pass` | | Pass on your turn. Two in a row start scoring. |
+| `move` | `x, y` (0-based, `(0,0)` top-left), `confirm?` | Play a stone on your turn. With `confirm: true` the coach doesn't object. |
+| `pass` | `confirm?` | Pass on your turn. Two in a row start scoring. |
+| `coach` | `level`: `off`\|`any`\|`slight`\|`bad`\|`verybad` | Set your own coach level. See The coach. |
 | `resign` | | Resign (during play or scoring). |
 | `toggleDead` | `x, y` | Scoring: mark or unmark the group at that point as dead. Clears both accepts. |
 | `accept` | | Scoring: accept the current marks. Both players accepting ends the game. |
@@ -88,19 +89,40 @@ Send `{t:"ping"}` every ~25 s to keep the connection alive, and reconnect with b
   accepts      colours that have accepted the score
   rematch      colours that voted for a rematch
   result       null | { winner, reason: "score"|"resign", black, white, komi, margin }
-  players      { "1": …, "2": … }  an object keyed by colour; each null or { name, online, bot? }
+  players      { "1": …, "2": … }  an object keyed by colour; each null or { name, online, bot?, coach }; coach is that player's level
   watchers     number of spectators
   moves        only when phase is "done": every move in order, as [x, y, colour]; a pass is [-1, -1, colour].
                Replay them from an empty board (colours alternate, Black first) to scrub through the game.
                Absent for games that were already under way before this field existed — check that the replay ends
                on the final `board`, and hide the scrubber if it doesn't.
+  notes        only when phase is "done": what the coach made of the moves it judged, [{ n, loss, best, warned? }].
+               n is the move's number (1 = the first), loss is in points, best is the better move as [x, y].
   game         which game in this room: 1, then one more after each rematch (chat messages carry the same number)
   you          your colour (0 = spectator)
   bot          null | { level, color, name }   when one seat is the computer
   ```
+* `coach` `{ moveNumber, move, loss, grade, level, best, reply }` — the coach objects to the move you just sent, which has **not** been played. See The coach.
 * `illegal` `{ code, message, x?, y? }` — your move/pass was refused. `code` is one of
   `off`, `occupied`, `suicide`, `ko`, `waiting`, `phase`, `spectator`, `turn`. `message` is plain English, safe to show.
 * `error` `{ message, fatal?, room? }` — `fatal: true` means the game doesn't exist; go back to the lobby and forget the code. `room` is the code the error is about (when known), so a client can ignore errors for a game it has already left.
+
+### The coach
+
+Each player has a coach level, `off` until they send `coach`. When a coached player sends `move` or `pass`, the server
+first compares it with the best move it can find. `loss` is how many points it gives up on the final score. A level
+objects from: `any` 1.5, `slight` 3, `bad` 6, `verybad` 12.
+
+If it objects, the move isn't played. Only that player gets `coach`, with `move`, `best` and `reply` (the opponent's best
+answer, or null) as `[x, y]`, a pass being `[-1, -1]`; `grade` is the most serious level the loss reaches. The client then offers:
+
+* **Take it back**: nothing to send, it is still your turn.
+* **Play it anyway**: send the same move again with `confirm: true`.
+* **Show me the better move**: put `best` on the board for the player to confirm, and send it as an ordinary `move`.
+
+Judging takes from a few tenths of a second to a couple of seconds, so show the stone and say the coach is checking until
+`state`, `coach` or `illegal` arrives. Drop a `coach` whose `moveNumber` isn't the current one. If the coach can't run, the
+move is simply played. Levels stay with the players through rematches. The web app remembers the player's last choice
+(default `bad`) and sends it when they sit down at a new game. After the game, `notes` drive "Next bad move" in the review.
 
 ### Phases
 
