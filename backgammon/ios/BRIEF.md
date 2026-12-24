@@ -19,7 +19,7 @@ owns the game, dice and coach. Nothing here has been built yet.
 
 - You sit at the bottom, with your 1 point bottom right. Everything is in the player's own numbering.
 - Tap a checker, then its target; or drag it, lifted about one checker above the finger. If there is one target, a tap plays it. One drag may use
-  several dice. Undo steps back; Done sends the whole turn as one `move`.
+  several dice. Mark every place it can go, on top of the checkers; a hit gets a solid red ring around the enemy checker. Undo steps back; Done sends the whole turn as one `move`.
 - A tap on the board while typing only closes the keyboard.
 - Dice tumble when thrown. The opponent's `last.play` is animated step by step, with a heavier haptic on a hit.
 - **Coach.** On a `coach` message the move has not been played. Show a card over the controls, never over the board: Take it back / Play it

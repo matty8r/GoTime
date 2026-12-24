@@ -533,9 +533,9 @@ function frame(now) {
   }
   const from = drag ? drag.from : selPt, idle = moving() && !flight && !rv && !advice && now - diceT0 > ROLL_MS;
   const can = new Set(idle && !from && !showing ? nexts().map((s) => s.from) : []);
-  if (from && idle) for (const to of targets(from).keys()) markTarget(to, now);
   if (drag && drag.moved) { hide = { p: me(), n: drag.from }; }
   drawCheckers(ctx, G, b, hide, from ? new Set(drag && drag.moved ? [] : [from]) : can);
+  if (from && idle) for (const to of targets(from).keys()) markTarget(to); // on top, or a checker already there would hide it
   if (air) checker(ctx, air[0], air[1], air[2], G.r * (1 + air[3] * 0.12), { lift: air[3] });
   if (rv && rvIdx) arrows(S.moves[rvIdx - 1]);
   drawDice(now, rv); if (now - diceT0 < ROLL_MS) again = true;
@@ -543,9 +543,12 @@ function frame(now) {
   if (again) requestDraw();
 }
 function markTarget(to) {
-  const n = live()[me()][to], [cx, cy] = spot(G, me(), to, Math.min(n, 4), n + 1);
-  ctx.save(); ctx.strokeStyle = '#ffd678'; ctx.fillStyle = 'rgba(255,214,120,.25)'; ctx.lineWidth = 2; ctx.setLineDash([4, 3]);
-  ctx.beginPath(); if (to) ctx.arc(cx, cy, G.r * 0.95, 0, 7); else ctx.roundRect(G.tray + 2, G.bot - (G.bot - G.top) * 0.47 + 2, G.u * 1.1 - 4, (G.bot - G.top) * 0.47 - 4, 5); ctx.fill(); ctx.stroke(); ctx.restore();
+  const b = live(), n = b[me()][to], hit = to > 0 && b[3 - me()][25 - to] === 1;
+  // An empty slot on the point; around the blot if it's a hit; around the top checker if the stack is already tall.
+  const tall = n >= 5, [cx, cy] = tall ? spot(G, me(), to, n - 1, n) : spot(G, me(), to, n, n + 1);
+  ctx.save(); ctx.lineWidth = hit ? 3 : 2; ctx.strokeStyle = hit ? '#ff6a4d' : '#ffd678'; ctx.fillStyle = hit ? 'rgba(255,90,60,.12)' : 'rgba(255,214,120,.25)';
+  if (hit) { ctx.shadowColor = 'rgba(255,90,60,.9)'; ctx.shadowBlur = 10; } else ctx.setLineDash([4, 3]);
+  ctx.beginPath(); if (to) ctx.arc(cx, cy, G.r * (hit || tall ? 1.08 : 0.95), 0, 7); else ctx.roundRect(G.tray + 2, G.bot - (G.bot - G.top) * 0.47 + 2, G.u * 1.1 - 4, (G.bot - G.top) * 0.47 - 4, 5); ctx.fill(); ctx.stroke(); ctx.restore();
 }
 function arrows(m) { // review: how each checker got where it is
   ctx.save(); ctx.strokeStyle = 'rgba(255,214,120,.85)'; ctx.fillStyle = 'rgba(255,214,120,.95)'; ctx.lineWidth = 2.2; const b = replay()[rvIdx];
