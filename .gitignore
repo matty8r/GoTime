@@ -5,3 +5,4 @@ public/go.js
 worker/assets.generated.js
 .wrangler
 .dev.vars
+backgammon/worker/assets.generated.js

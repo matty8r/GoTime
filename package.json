@@ -9,7 +9,11 @@
     "test": "node --test \"test/*.test.js\"",
     "build:shared": "node worker/bundle.cjs",
     "cf:dev": "npm run build:shared && wrangler dev",
-    "cf:deploy": "npm run build:shared && wrangler deploy"
+    "cf:deploy": "npm run build:shared && wrangler deploy",
+    "test:bg": "node --test \"backgammon/test/*.test.js\"",
+    "build:bg": "node worker/bundle.cjs backgammon/public backgammon/worker/assets.generated.js /bg.js=backgammon/shared/bg.js",
+    "bg:dev": "npm run build:bg && wrangler dev -c backgammon/wrangler.jsonc",
+    "bg:deploy": "npm run build:bg && wrangler deploy -c backgammon/wrangler.jsonc"
   },
   "engines": {
     "node": ">=18"

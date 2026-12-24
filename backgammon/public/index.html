@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="BackgammonTime">
+<meta name="theme-color" content="#14110d">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>BackgammonTime</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ───────── Lobby ───────── -->
+  <section id="lobby" class="screen">
+    <div class="lobby-hero">
+      <div class="logo" aria-hidden="true"><i class="b"></i><i class="w"></i></div>
+      <h1>BackgammonTime</h1>
+      <p class="tag">Roll with friends. Talk smack.</p>
+    </div>
+
+    <div id="games" class="card" hidden>
+      <div class="games-head"><b>Your games</b></div>
+      <ul id="gameList"></ul>
+    </div>
+
+    <div class="card">
+      <label class="field">
+        <span>Your name</span>
+        <input id="name" type="text" maxlength="16" placeholder="Name" autocomplete="nickname" autocapitalize="words" enterkeyhint="done">
+      </label>
+
+      <div class="card-title">New game</div>
+      <div class="seg" id="modeSeg" role="radiogroup" aria-label="Opponent type">
+        <button data-mode="friend" type="button" class="on">A friend<small>send a link</small></button>
+        <button data-mode="computer" type="button">The computer<small>play now</small></button>
+      </div>
+
+      <div id="botOpts" hidden>
+        <div class="seg-label">Opponent</div>
+        <div class="seg" id="botLevel" role="radiogroup" aria-label="Computer opponent">
+          <button data-level="basic" type="button" class="on">Pip<small>friendly</small></button>
+          <button data-level="strong" type="button">Ace<small>rarely slips</small></button>
+        </div>
+      </div>
+
+      <details class="coach-lobby"><summary>Coach: warns you before a bad move</summary><div class="coach-pick" role="radiogroup" aria-label="Coach level"></div></details>
+
+      <button id="createBtn" class="btn primary big" type="button">New game</button>
+
+      <div class="or"><span>or join a friend</span></div>
+
+      <div class="join-row">
+        <input id="code" type="text" maxlength="4" placeholder="CODE" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        <button id="joinBtn" class="btn" type="button">Join</button>
+      </div>
+      <p id="lobbyErr" class="err" hidden></p>
+    </div>
+    <div class="lobby-links">
+      <button id="notifBtn" class="linkbtn" type="button" hidden>🔔 Turn on “your move” alerts</button>
+      <button id="xferBtn" class="linkbtn" type="button">Move your games to another device</button>
+      <button id="learnBtn" class="linkbtn" type="button">New to backgammon? Read the short guide →</button>
+    </div>
+  </section>
+
+  <!-- ───────── Game ───────── -->
+  <section id="game" class="screen" hidden>
+    <div class="player" id="pTop">
+      <i class="chip"></i>
+      <div class="who"><b class="pname"></b><span class="psub"></span></div>
+      <div class="caps"><span class="capn pipn">167</span><small>pips</small></div><div class="caps"><span class="capn ptsn">0</span><small>points</small></div>
+    </div>
+
+    <div id="boardWrap">
+      <div id="boardBox">
+        <canvas id="board"></canvas>
+      </div>
+      <div id="toast" role="status" aria-live="polite"></div>
+    </div>
+
+    <div class="player me" id="pBot">
+      <i class="chip"></i>
+      <div class="who"><b class="pname"></b><span class="psub"></span></div>
+      <div class="caps"><span class="capn pipn">167</span><small>pips</small></div><div class="caps"><span class="capn ptsn">0</span><small>points</small></div>
+    </div>
+
+    <div id="statusRow"><div id="status"></div><button id="coachChip" class="rlink" type="button" hidden>Coach</button></div>
+
+    <div id="review" hidden>
+      <div id="reviewLabel"></div>
+      <div class="rv-row">
+        <button id="rvStart" type="button" aria-label="First move">⏮</button>
+        <button id="rvBack" type="button" aria-label="Back one move">◀</button>
+        <input id="rvSlider" type="range" min="0" max="0" step="1" value="0" aria-label="Move">
+        <button id="rvFwd" type="button" aria-label="Forward one move">▶</button>
+        <button id="rvEnd" type="button" aria-label="Last move">⏭</button>
+      </div>
+      <button id="rvMiss" class="linkbtn" type="button" hidden>Next bad move →</button>
+    </div>
+
+    <div id="strip">
+      <button id="stripMsg" type="button" aria-label="Open chat"><b class="sf"></b><span class="st"></span></button>
+      <form id="stripForm" autocomplete="off">
+        <input id="stripInput" type="text" maxlength="300" placeholder="Reply…" enterkeyhint="send" autocomplete="off" aria-label="Reply">
+        <button type="submit" class="send" aria-label="Send">↑</button>
+      </form>
+    </div>
+
+    <nav id="actions">
+      <button id="chatBtn" class="btn" type="button"><span>Chat</span><em id="badge" hidden>0</em></button>
+      <button id="leftBtn" class="btn" type="button">Undo</button>
+      <button id="mainBtn" class="btn primary" type="button">Roll</button>
+      <button id="moreBtn" class="btn" type="button" aria-label="More">•••</button>
+    </nav>
+
+    <div id="menu" hidden>
+      <button data-act="invite" type="button">Invite a friend</button>
+      <button data-act="notif" type="button">Alerts…</button>
+      <button data-act="coach" type="button">Coach…</button>
+      <button data-act="learn" type="button">How to play</button>
+      <button data-act="sound" type="button">Sound: on</button>
+      <button data-act="resign" type="button" class="danger">Resign</button>
+      <button data-act="leave" type="button">My games</button>
+    </div>
+
+    <!-- The coach's warning, over the controls so the board stays in view -->
+    <div id="coachCard" hidden role="alertdialog" aria-labelledby="coachTitle">
+      <b id="coachTitle"></b>
+      <p id="coachBody"></p>
+      <div class="coach-row"><button id="coachBack" class="btn primary" type="button">Take it back</button><button id="coachPlay" class="btn" type="button">Play it anyway</button></div>
+      <button id="coachShow" class="linkbtn" type="button">Show me the better move</button>
+    </div>
+
+    <!-- Result -->
+    <div id="result" hidden>
+      <div class="result-card">
+        <div class="trophy" id="resChip"></div>
+        <h2 id="resTitle"></h2>
+        <p id="resBody"></p>
+        <div id="resStats"></div>
+        <button id="rematchBtn" class="btn primary big" type="button">Rematch</button>
+        <button id="resCloseBtn" class="btn" type="button">Review the game</button>
+      </div>
+    </div>
+
+    <!-- Chat sheet -->
+    <div id="sheet" hidden>
+      <div class="sheet-head">
+        <b>Chat</b><span id="roomTag"></span>
+        <button id="sheetClose" class="x" type="button" aria-label="Close chat">✕</button>
+      </div>
+      <div id="msgs"></div>
+      <div id="quick">
+        <button type="button">😏</button><button type="button">🔥</button><button type="button">😬</button>
+        <button type="button">Nice move</button><button type="button">Bold.</button><button type="button">Nice dice.</button><button type="button">Is that your final answer?</button>
+      </div>
+      <form id="chatForm" autocomplete="off">
+        <input id="chatInput" type="text" maxlength="300" placeholder="Say something…" enterkeyhint="send" autocomplete="off">
+        <button class="btn primary" type="submit">Send</button>
+      </form>
+    </div>
+  </section>
+
+
+  <!-- ───────── Coach setting ───────── -->
+  <section id="coachSet" class="overlay" hidden aria-label="Coach">
+    <div class="learn-head"><b>Coach</b><button class="x" data-close type="button" aria-label="Close">✕</button></div>
+    <div class="learn-body">
+      <p>After you make a move, and before it counts, the coach compares it with the best move for that roll. If you gave up too much, it tells you and lets you take it back.</p>
+      <div class="coach-pick" role="radiogroup" aria-label="Warn me about"></div>
+      <p class="fine">Points are averages over many games: giving up 0.10 costs about one point every ten games. Your opponent can see your setting, and each of you picks your own.</p>
+    </div>
+  </section>
+
+  <!-- ───────── How to play ───────── -->
+  <section id="learn" class="overlay" hidden aria-label="How to play backgammon">
+    <div class="learn-head"><b>How to play</b><button id="learnClose" class="x" type="button" aria-label="Close">✕</button></div>
+    <div class="learn-body">
+      <p class="lede"><b>The goal:</b> bring all fifteen of your checkers home, then take them off the board before your opponent does.</p>
+      <figure><canvas id="guideBoard" role="img" aria-label="The starting position, with the points numbered 1 to 24"></canvas>
+        <figcaption>The start. You’re at the bottom and move from high numbers to low, ending in your home board (points 6 to 1, bottom right). Your opponent goes the other way.</figcaption></figure>
+
+      <h3>1 · Moving</h3>
+      <p>Roll two dice and move a checker for each number. One checker can use both. Roll a <b>double</b> and you play that number four times. You must use as much of the roll as you legally can.</p>
+      <p>You can land on any point unless your opponent has <b>two or more</b> checkers there.</p>
+
+      <h3>2 · Hitting</h3>
+      <p>A checker alone on a point is a <b>blot</b>. Land on your opponent’s blot and it goes to the <b>bar</b> in the middle. They can’t move anything else until it comes back in, through your home board. If the points they rolled are blocked, they lose their turn.</p>
+
+      <h3>3 · Bearing off</h3>
+      <p>Once all your checkers are in your home board you can take them off. A 4 takes one from your 4 point. If your highest checker is lower than the number you rolled, you take that one off.</p>
+
+      <h3>4 · Winning</h3>
+      <ul>
+        <li><b>Single game, 1 point:</b> you finish first.</li>
+        <li><b>Gammon, 2 points:</b> your opponent hasn’t taken any off.</li>
+        <li><b>Backgammon, 3 points:</b> and they still have a checker on the bar or in your home board.</li>
+      </ul>
+      <p>The score adds up over rematches.</p>
+
+      <h3>5 · Good habits</h3>
+      <ul>
+        <li><b>Make points.</b> Two checkers together are safe and block your opponent. The best early ones are your 5, 4 and 7 points.</li>
+        <li><b>Build a wall.</b> Six blocked points in a row can’t be jumped.</li>
+        <li><b>Mind your blots.</b> A blot within 6 of an enemy checker gets hit often, 7 or more away much less so.</li>
+        <li><b>Check the pips.</b> That’s how far you have left to go. If you’re ahead, race. If you’re behind, hold back and wait for a shot.</li>
+      </ul>
+
+      <h3>6 · The coach</h3>
+      <p>Tap <b>Coach</b> by the board to choose when it speaks up, from any mistake to only very bad moves. After the game, <b>Review</b> shows every move with the better choice.</p>
+
+      <h3>Learn more</h3>
+      <ul class="links">
+        <li><a href="https://www.bkgm.com/rules.html" target="_blank" rel="noopener">Backgammon Galore: the rules</a><span>Full rules, with pictures</span></li>
+        <li><a href="https://en.wikipedia.org/wiki/Backgammon" target="_blank" rel="noopener">Wikipedia: Backgammon</a><span>History, strategy and variants</span></li>
+      </ul>
+      <button id="learnDone" class="btn primary big" type="button">Got it</button>
+    </div>
+  </section>
+
+
+  <!-- ───────── Move to another device ───────── -->
+  <section id="xfer" class="overlay" hidden aria-label="Move your games">
+    <div class="learn-head"><b>Move to another device</b><button class="x" data-close type="button" aria-label="Close">✕</button></div>
+    <div class="learn-body">
+      <p>Your games live on this phone. To use them somewhere else — a new phone, or a different browser — make a one-time code here and enter it there.</p>
+      <h3>Send from this device</h3>
+      <button id="xferMake" class="btn primary big" type="button">Make a code</button>
+      <div id="xferCode" hidden>
+        <div class="bigcode" id="xferCodeText"></div>
+        <p class="fine">Works once, for 10 minutes. Enter it on your other device under “Move your games”.</p>
+      </div>
+      <h3>Bring games to this device</h3>
+      <div class="join-row">
+        <input id="xferInput" type="text" maxlength="9" placeholder="CODE" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+        <button id="xferUse" class="btn" type="button">Use code</button>
+      </div>
+      <p id="xferMsg" class="err" hidden></p>
+    </div>
+  </section>
+
+  <!-- ───────── Alerts help ───────── -->
+  <section id="notifHelp" class="overlay" hidden aria-label="Alerts">
+    <div class="learn-head"><b id="notifHelpTitle">Get “your move” alerts</b><button class="x" data-close type="button" aria-label="Close">✕</button></div>
+    <div class="learn-body" id="notifHelpBody"></div>
+  </section>
+
+  <!-- ───────── Confirm ───────── -->
+  <div id="confirm" hidden role="dialog" aria-modal="true">
+    <div class="result-card">
+      <h2 id="cTitle"></h2>
+      <p id="cBody"></p>
+      <button id="cOk" class="btn big" type="button"></button>
+      <button id="cNo" class="btn" type="button">Cancel</button>
+    </div>
+  </div>
+
+  <div id="conn" hidden>Reconnecting…</div>
+  <label id="haptic" aria-hidden="true"><input type="checkbox" switch></label>
+</div>
+
+<script src="bg.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
