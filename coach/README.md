@@ -14,7 +14,7 @@ points it gives up. `lib/room.js` decides whether that is worth a warning (level
     git clone https://github.com/lightvector/KataGo ~/katago && coach/build.sh ~/katago
     python3 coach/export.py g170e-b10c128-s1141046784-d204142634.bin.gz coach/net/b10.bin half
 
-On Cloudflare the network is a static asset that only the Worker can read (`NET` in `wrangler.jsonc`), and the engine runs
+On Cloudflare the network is bundled into the Worker (the `rules` in `wrangler.jsonc`), and the engine runs
 inside the game's own Durable Object. It reads ahead while a coached player is deciding, so the verdict is quick.
 
 ## How it was checked
