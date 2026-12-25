@@ -24,6 +24,7 @@
       <div class="logo" aria-hidden="true"><i class="b"></i><i class="w"></i></div>
       <h1>BackgammonTime</h1>
       <p class="tag">Roll with friends. Talk smack.</p>
+      <button id="learnNew" class="btn" type="button" hidden>New here? See how to play</button>
     </div>
 
     <div id="games" class="card" hidden>
@@ -75,7 +76,7 @@
     <div class="lobby-links">
       <button id="notifBtn" class="linkbtn" type="button" hidden>🔔 Turn on “your move” alerts</button>
       <button id="xferBtn" class="linkbtn" type="button">Move your games to another device</button>
-      <button id="learnBtn" class="linkbtn" type="button">New to backgammon? Read the short guide →</button>
+      <button id="learnBtn" class="linkbtn" type="button">How to play, and how the app works →</button>
     </div>
   </section>
 
@@ -192,47 +193,105 @@
   <section id="learn" class="overlay" hidden aria-label="How to play backgammon">
     <div class="learn-head"><b>How to play</b><button id="learnClose" class="x" type="button" aria-label="Close">✕</button></div>
     <div class="learn-body">
-      <p class="lede"><b>The goal:</b> bring all fifteen of your checkers home, then take them off the board before your opponent does.</p>
-      <figure><canvas id="guideBoard" role="img" aria-label="The starting position, with the points numbered 1 to 24"></canvas>
-        <figcaption>The start. You’re at the bottom and move from high numbers to low, ending in your home board (points 6 to 1, bottom right). Your opponent goes the other way.</figcaption></figure>
+      <p class="lede">Backgammon is a race. Bring all fifteen of your checkers home, then take them off the board before your opponent does. The dice decide what you can do; you decide how.</p>
+      <div class="learn-jump"><button class="btn" data-jump="partPlay" type="button">The game</button><button class="btn" data-jump="partApp" type="button">Using the app</button></div>
 
-      <h3>1 · Moving</h3>
-      <p>Roll two dice and move a checker for each number. One checker can use both. Roll a <b>double</b> and you play that number four times. You must use as much of the roll as you legally can.</p>
-      <p>You can land on any point unless your opponent has <b>two or more</b> checkers there.</p>
+      <h2 id="partPlay">The game</h2>
 
-      <h3>2 · Hitting</h3>
-      <p>A checker alone on a point is a <b>blot</b>. Land on your opponent’s blot and it goes to the <b>bar</b> in the middle. They can’t move anything else until it comes back in, through your home board. If the points they rolled are blocked, they lose their turn.</p>
+      <h3>1 · The board</h3>
+      <figure><canvas data-fig="start" role="img" aria-label="The starting position, with your route from point 24 round to point 1"></canvas>
+        <figcaption>The start. You’re the <b class="youAre"></b> checkers, and the arrow is your route.</figcaption></figure>
+      <p>The 24 triangles are called <b>points</b>. Your checkers move from high numbers to low, round to your <b>home board</b>: points 6 to 1, bottom right. Your opponent goes the opposite way, so you have to get past each other.</p>
 
-      <h3>3 · Bearing off</h3>
-      <p>Once all your checkers are in your home board you can take them off. A 4 takes one from your 4 point. If your highest checker is lower than the number you rolled, you take that one off.</p>
-
-      <h3>4 · Winning</h3>
+      <h3>2 · Moving</h3>
+      <p>Roll two dice and move a checker for each number. That can be two checkers, or one checker twice. Roll a <b>double</b> and you play the number four times.</p>
+      <figure><canvas data-fig="move" role="img" aria-label="A roll of 3 and 1 from the start, bringing two checkers to point 5"></canvas>
+        <figcaption>You rolled 3-1. One checker goes 8 to 5 and another 6 to 5. Now two stand together, and your opponent can’t land there.</figcaption></figure>
       <ul>
-        <li><b>Single game, 1 point:</b> you finish first.</li>
-        <li><b>Gammon, 2 points:</b> your opponent hasn’t taken any off.</li>
+        <li>You can land anywhere except on a point where your opponent has <b>two or more</b> checkers.</li>
+        <li>You must use as much of the roll as you legally can. If nothing fits, your turn passes.</li>
+      </ul>
+
+      <h3>3 · Hitting</h3>
+      <p>A checker alone on a point is a <b>blot</b>. Land on your opponent’s blot and you <b>hit</b> it: it goes to the <b>bar</b> in the middle and has to start its trip again.</p>
+      <figure><canvas data-fig="hit" role="img" aria-label="A roll of 4 and 2, hitting the opponent’s lone checker on point 4 with two checkers"></canvas>
+        <figcaption>Your opponent left a blot on your 4 point. A roll of 4-2 hits it with two checkers, so yours are safe there too.</figcaption></figure>
+      <p>With a checker on the bar you can’t move anything else until it comes back in, on the far side of the board. A 1 brings it in on point 24, a 6 on point 19. If the points you rolled are blocked, you lose your turn.</p>
+      <figure><canvas data-fig="bar" role="img" aria-label="A checker on the bar with a roll of 5 and 3. The 5 is blocked and the 3 comes in on point 22"></canvas>
+        <figcaption>You’re on the bar and rolled 5-3. The 5 would land on point 20, which is blocked. The 3 comes in on 22, and then you’d look for a 5 elsewhere.</figcaption></figure>
+
+      <h3>4 · Bearing off</h3>
+      <p>Once <b>all</b> your checkers are in your home board, you can start taking them off.</p>
+      <figure><canvas data-fig="off" role="img" aria-label="All checkers home, with a roll of 6 and 4 taking one off from point 6 and one from point 4"></canvas>
+        <figcaption>A 6 takes one off point 6, a 4 takes one off point 4. If your highest checker is lower than your number, you take that one off instead.</figcaption></figure>
+      <p>If one of yours is hit while you’re doing this, it has to come all the way round before you can carry on.</p>
+
+      <h3>5 · Winning</h3>
+      <ul>
+        <li><b>Single game, 1 point:</b> you’re first to take off all fifteen.</li>
+        <li><b>Gammon, 2 points:</b> and your opponent hasn’t taken any off.</li>
         <li><b>Backgammon, 3 points:</b> and they still have a checker on the bar or in your home board.</li>
       </ul>
-      <p>The score adds up over rematches.</p>
 
-      <h3>5 · Good habits</h3>
+      <h3>6 · Good habits</h3>
       <ul>
         <li><b>Make points.</b> Two checkers together are safe and block your opponent. The best early ones are your 5, 4 and 7 points.</li>
-        <li><b>Build a wall.</b> Six blocked points in a row can’t be jumped.</li>
-        <li><b>Mind your blots.</b> A blot within 6 of an enemy checker gets hit often, 7 or more away much less so.</li>
-        <li><b>Check the pips.</b> That’s how far you have left to go. If you’re ahead, race. If you’re behind, hold back and wait for a shot.</li>
+        <li><b>Build a wall.</b> Nobody can jump six blocked points in a row.</li>
+        <li><b>Mind your blots.</b> One within 6 of an enemy checker gets hit often, 7 or more away much less so.</li>
+        <li><b>Know if you’re ahead.</b> If you are, race for home. If you’re behind, hold back and wait for a chance to hit.</li>
       </ul>
 
-      <h3>6 · The doubling cube</h3>
-      <p>If you turn it on, every game starts out worth one stake. <b>Before you roll</b>, you can offer to <b>double</b>. Your opponent either <b>drops</b> and loses the game at the present stake, or <b>takes</b> and plays on for twice as much.</p>
+      <h3>7 · The doubling cube</h3>
+      <p>It’s optional, so skip this for your first few games. A game starts out worth one stake. <b>Before you roll</b>, you can offer to <b>double</b> it. Your opponent either <b>drops</b>, losing the game at the present stake, or <b>takes</b> and plays on for twice as much.</p>
       <ul>
-        <li>Whoever takes then <b>holds the cube</b>, and only they can double next.</li>
+        <li>Whoever takes <b>holds the cube</b>, and only they can double next.</li>
         <li>The cube multiplies the result: a gammon with the cube on 2 is worth 4.</li>
         <li><b>When to take?</b> As a rule of thumb, if you’d still win at least one game in four.</li>
         <li><b>Crawford rule:</b> in a match, when someone gets within one point of winning, nobody can double in the next game.</li>
       </ul>
 
-      <h3>7 · The coach</h3>
-      <p>Tap <b>Coach</b> by the board to choose when it speaks up, from any mistake to only very bad moves. After the game, <b>Review</b> shows every move with the better choice.</p>
+      <h2 id="partApp">Using the app</h2>
+
+      <h3>Starting a game</h3>
+      <ul>
+        <li><b>A friend:</b> make a game and send them the link, or read them the four-letter code. They don’t need an account.</li>
+        <li><b>The computer:</b> <b>Pip</b> is friendly and makes mistakes. <b>Ace</b> rarely slips.</li>
+        <li><b>Play to:</b> keep a running score with no limit, or play a match to 3, 5 or 7 points.</li>
+      </ul>
+
+      <h3>Taking your turn</h3>
+      <figure><canvas data-fig="app" role="img" aria-label="A checker on point 8 is selected, and rings show it can go to points 7, 5 or 4"></canvas>
+        <figcaption>You tapped a checker on point 8 after rolling 3-1. The rings show where it can go.</figcaption></figure>
+      <ol>
+        <li>Tap <kbd class="gold">Roll the dice</kbd>, or just tap the board.</li>
+        <li>Checkers that can move glow. <b>Tap</b> one, then tap a ring, or <b>drag</b> it there. If it has only one place to go, a tap moves it.</li>
+        <li>A <b class="red">red ring</b> means that move hits a blot.</li>
+        <li>Changed your mind? <kbd>Undo</kbd> takes back one step at a time. Your opponent sees nothing until you’re done.</li>
+        <li>Tap <kbd class="gold">Done</kbd> to finish your turn.</li>
+      </ol>
+      <p>To start a game, each side rolls one die. The higher number goes first and plays both dice. The app does this for you.</p>
+      <p>It knows the rules, too. If a move isn’t allowed, it tells you why.</p>
+
+      <h3>Reading the screen</h3>
+      <ul>
+        <li><b>Pips</b> are how many steps you have left to bring everything home and off. Lower is ahead.</li>
+        <li><b>Points</b> are your score over all the games at this table.</li>
+        <li>The <b>glowing name</b> is whose turn it is, and a green dot means they’re here now.</li>
+        <li>With the <b>cube</b> on, it sits on the bar: in the middle until someone doubles, then at the end of whoever holds it. When you can double, <kbd>Undo</kbd> becomes <kbd>Double</kbd>.</li>
+      </ul>
+
+      <h3>The coach</h3>
+      <p>The coach warns you before a bad move counts. You can take it back, play it anyway, or see the better move. During the game, only you see its advice.</p>
+      <p>Tap <kbd>Coach</kbd> by the board to choose when it speaks up: any mistake, slightly bad, bad, very bad, or off. <b>Any mistake</b> teaches you the most, and interrupts the most.</p>
+      <p>When the game’s over, <b>Review the game</b> lets you slide through every move with the coach’s notes, and <b>Next bad move</b> jumps to the ones worth looking at.</p>
+
+      <h3>Playing over days</h3>
+      <ul>
+        <li>Leave whenever you like. The game waits a month, under <b>Your games</b>.</li>
+        <li>Turn on <b>“your move” alerts</b> to hear when it’s your turn. On an iPhone, add the page to your Home Screen first.</li>
+        <li>If a friend has wandered off on their turn, the main button becomes <kbd class="gold">Nudge</kbd>, which starts a text to them.</li>
+        <li>Last thing: the reply box under the board is for talking smack.</li>
+      </ul>
 
       <h3>Learn more</h3>
       <ul class="links">

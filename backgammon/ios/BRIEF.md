@@ -45,3 +45,9 @@ Everything is in `docs/PROTOCOL.md` (`double`, `take`, `drop`, `cube`, `noDouble
 - When you may double, the Undo button reads "Double" and asks to confirm. Answering, it reads "Drop" (also confirmed) and the main
   button "Take it at 2".
 - The coach's card for cube decisions: "Let me think", "Double anyway", "Roll instead".
+
+## How to play
+
+Copy the text and pictures of the web guide (`#learn` in `public/index.html`, `FIGS` in `public/app.js`): "The game", then "Using the
+app". Adjust only what differs in a native app, such as how alerts are turned on. A first-time visitor sees "New here? See how to play"
+at the top of the home screen.

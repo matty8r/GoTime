@@ -1006,11 +1006,55 @@ $('#learnBtn').addEventListener('click', openLearn);
 $('#learnClose').addEventListener('click', closeLearn);
 $('#learnDone').addEventListener('click', closeLearn);
 
-// The guide's picture is the real board, drawn at the starting position.
+$('#learnNew').addEventListener('click', openLearn);
+$('#learnNew').hidden = !!myName; // someone's first visit
+document.querySelectorAll('[data-jump]').forEach((b) => b.addEventListener('click', () => $('#' + b.dataset.jump).scrollIntoView({ behavior: 'smooth' })));
+
+// The guide's pictures are the real board. you / they: checkers by each side's own point numbers.
+const START = { 24: 2, 13: 5, 8: 3, 6: 5 };
+const FIGS = {
+  start: { you: START, they: START, route: true },
+  move: { you: START, they: START, dice: [3, 1], play: [[8, 5], [6, 5]] },
+  hit: { you: START, they: { 24: 1, 21: 1, 13: 5, 8: 3, 6: 5 }, dice: [4, 2], play: [[8, 4], [6, 4]], rings: [[4, 'hit']] },
+  bar: { you: { 25: 1, 13: 4, 8: 3, 6: 5, 5: 2 }, they: { 13: 4, 8: 3, 6: 4, 5: 2, 4: 2 }, dice: [5, 3], play: [[25, 22]], rings: [[20, 'no']] },
+  off: { you: { 6: 3, 5: 3, 4: 3, 3: 2, 2: 2, 0: 2 }, they: { 7: 1, 6: 4, 5: 3, 4: 3, 3: 2, 2: 2 }, dice: [6, 4], play: [[6, 0], [4, 0]] },
+  app: { you: START, they: START, dice: [3, 1], glow: 8, rings: [[7, 'to'], [5, 'to'], [4, 'to']] },
+};
 function drawGuide() {
-  const c = $('#guideBoard'), w = Math.min(360, learn.clientWidth - 36), h = w * 0.86, k = Math.min(window.devicePixelRatio || 1, 3), g = geom(w, h);
-  c.style.width = w + 'px'; c.style.height = h + 'px'; c.width = w * k; c.height = h * k;
-  const x = c.getContext('2d'); x.drawImage(makeBg(g, k), 0, 0); x.scale(k, k); drawCheckers(x, g, BG.newBoard());
+  const p = seen(), w = Math.min(360, learn.clientWidth - 36), h = w * 0.86, k = Math.min(window.devicePixelRatio || 1, 3), g = geom(w, h), wood = makeBg(g, k), mid = (g.top + g.bot) / 2;
+  document.querySelectorAll('.youAre').forEach((e) => { e.textContent = p === 1 ? 'cream' : 'brown'; });
+  document.querySelectorAll('[data-fig]').forEach((c) => {
+    const f = FIGS[c.dataset.fig], b = { [p]: Array(26).fill(0), [3 - p]: Array(26).fill(0) }; Object.assign(b[p], f.you); Object.assign(b[3 - p], f.they);
+    c.style.width = w + 'px'; c.style.height = h + 'px'; c.width = Math.round(w * k); c.height = Math.round(h * k);
+    const x = c.getContext('2d'); x.drawImage(wood, 0, 0); x.scale(k, k); drawCheckers(x, g, b);
+    if (f.glow) { const n = b[p][f.glow]; checker(x, p, ...spot(g, p, f.glow, n - 1, n), g.r, { glow: true }); }
+    const top = (n, extra = 0) => { const q = b[p][n]; return spot(g, p, n, q + extra, q + extra + 1); };
+    for (const [n, kind] of f.rings || []) {
+      const [cx, cy] = kind === 'no' ? spot(g, 3 - p, 25 - n, 2, 3) : kind === 'hit' ? spot(g, 3 - p, 25 - n, 0, 1) : top(n);
+      x.save(); x.lineWidth = 2.4; x.strokeStyle = kind === 'to' ? '#ffd678' : '#ff6a4d'; x.fillStyle = 'rgba(255,214,120,.25)';
+      if (kind === 'no') { const d = g.r * 0.6; x.lineWidth = 4; x.lineCap = 'round'; x.beginPath(); x.moveTo(cx - d, cy - d); x.lineTo(cx + d, cy + d); x.moveTo(cx + d, cy - d); x.lineTo(cx - d, cy + d); x.stroke(); }
+      else { if (kind === 'to') x.setLineDash([4, 3]); x.beginPath(); x.arc(cx, cy, g.r * (kind === 'hit' ? 1.1 : 0.95), 0, 7); if (kind === 'to') x.fill(); x.stroke(); }
+      x.restore();
+    }
+    const arrow = (pts) => { // a curve through its middle point, with a head
+      const [a, m, z] = pts, t = Math.atan2(z[1] - m[1], z[0] - m[0]), s = 9;
+      x.save(); x.strokeStyle = x.fillStyle = '#ffd678'; x.lineWidth = 3; x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 4;
+      x.beginPath(); x.moveTo(...a); x.quadraticCurveTo(...m, z[0] - Math.cos(t) * s * 0.7, z[1] - Math.sin(t) * s * 0.7); x.stroke();
+      x.beginPath(); x.moveTo(...z); x.lineTo(z[0] - s * Math.cos(t - 0.5), z[1] - s * Math.sin(t - 0.5)); x.lineTo(z[0] - s * Math.cos(t + 0.5), z[1] - s * Math.sin(t + 0.5)); x.fill(); x.restore();
+    };
+    const count = {};
+    (f.play || []).forEach(([a, z]) => {
+      const from = spot(g, p, a, b[p][a] - 1, b[p][a]), hit = b[3 - p][25 - z] === 1 && z, extra = count[z] = (count[z] ?? -1) + 1;
+      const to = z ? (hit && !extra ? spot(g, 3 - p, 25 - z, 0, 1) : top(z, extra)) : [g.tray + g.u * 0.55, g.bot - g.tri * (0.75 + extra * 0.35)];
+      arrow([from, [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2 + (mid - (from[1] + to[1]) / 2) * 0.55], to]);
+    });
+    if (f.route) {
+      const l = colX(g, 12), r = colX(g, 1), d = g.u * 0.75; x.save(); x.strokeStyle = '#ffd678'; x.lineWidth = 3; x.shadowColor = 'rgba(0,0,0,.8)'; x.shadowBlur = 4; x.lineJoin = 'round';
+      x.beginPath(); x.moveTo(r, mid - d); x.lineTo(l + d, mid - d); x.quadraticCurveTo(l, mid - d, l, mid); x.quadraticCurveTo(l, mid + d, l + d, mid + d); x.lineTo(r - 14, mid + d); x.stroke(); x.restore();
+      arrow([[r - 16, mid + d], [r - 8, mid + d], [r + 2, mid + d]]);
+    }
+    if (f.dice) f.dice.forEach((v, i) => drawDie(x, g.x0 + (f.glow ? g.u * 9 + g.bar : g.u * 3) + (i - 0.5) * g.u * 1.4, mid, g.u * 1.15, v, p, i ? 0.07 : -0.05, false));
+  });
 }
 
 /* ───────────────────────── boot ───────────────────────── */
