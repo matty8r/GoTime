@@ -14,9 +14,7 @@ import { Room, makeCode } from '../lib/room.js';
 import ASSETS from './assets.generated.js';
 import { json, peopleApi, GoClient, CODE_RE } from './people.mjs';
 import { roomHost } from './roomhost.mjs';
-import { Judge } from '../coach/judge.mjs';
-import ENGINE from '../coach/engine.wasm';
-import NET from '../coach/net/b10.bin';
+import { ask } from '../coach/ask.mjs';
 
 export { GoClient };
 
@@ -86,12 +84,8 @@ export default {
   },
 };
 
-// The coach, shared by every room this isolate runs, and only built when a game first needs it.
-let judge = null;
-const loadJudge = async () => (judge ||= new Judge(ENGINE, NET));
-
 export class GoRoom extends roomHost({
-  judge: loadJudge,
+  coach: { stub: (env, code) => env.COACH && env.COACH.get(env.COACH.idFromName(code)), ask },
   load: (saved) => Room.deserialize(saved),
   create: (q) => {
     const room = new Room(q.get('code'), Number(q.get('size')));

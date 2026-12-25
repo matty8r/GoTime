@@ -9,8 +9,11 @@ const HOUR_MS = 60 * 60 * 1000;
 // (friends often play a move a day), a week for one nobody joined or that's over. Reminders and the expiry warning
 // come from room.nextNotice() / sendNotices().
 
-// judge(env), optional: loads the coach (cached by the caller) for rooms that have coachWanted(). See coach/judge.mjs.
-export const roomHost = ({ load, create, judge }) => class {
+// coach, optional: { stub(env, code) -> the object that judges moves (coach/worker.js), ask(room, m) -> what to send it }.
+// It may be killed and restarted at any time, so it's asked twice, and without an answer the game simply goes on unjudged.
+const COACH_TRIES = [4500, 3500]; // ms
+
+export const roomHost = ({ load, create, coach }) => class {
   constructor(ctx, env) {
     this.ctx = ctx;
     this.env = env;
@@ -112,7 +115,7 @@ export const roomHost = ({ load, create, judge }) => class {
       conn.id = id; conn.joined = true;
       this.room.join(conn, msg.name);
     } else if (conn.joined) {
-      if ((msg.t === 'move' || msg.t === 'pass') && !(await this.coachReady())) this.room.judge = null;
+      if (msg.t === 'move' || msg.t === 'pass') await this.consult(conn, msg);
       if (!this.room) return;
       this.room.handle(conn, msg);
     }
@@ -121,26 +124,41 @@ export const roomHost = ({ load, create, judge }) => class {
     if (msg.t !== 'chat' && msg.t !== 'away') this.ponder();
   }
 
-  /** Loads the coach if the player to move wants it. Without it the game simply goes on unjudged. */
-  async coachReady() {
-    if (!judge || !this.room.coachWanted()) return false;
-    try { this.room.judge = await judge(this.env); return !!this.room; } catch (e) { console.error('coach', e); return false; }
+  /** The position being decided, so that an answer that comes too late isn't used for another. */
+  position() { const r = this.room; return r && `${r.gameNo}:${r.game.moveNumber}:${r.phase}`; }
+
+  /** Before a coached player's move is handled: ask the coach about it, and give the room its answer as room.judge. */
+  async consult(conn, msg) {
+    const room = this.room; if (!coach) return;
+    const n = room.size, m = msg.t === 'pass' ? n * n : msg.y * n + msg.x, at = this.position();
+    let v = null;
+    room.judge = { verdict: (r, move) => (move === m && this.position() === at ? v : null) };
+    const known = room.verdict && room.verdict.key === `${room.game.moveNumber}:${m}`;
+    if (known || !room.coachWanted() || room.colorOf(conn.id) !== room.game.turn || !Number.isInteger(m) || m < 0 || m > n * n || (m < n * n && room.game.board[m])) return;
+    const judge = room.judge;
+    v = await this.askCoach('/verdict', m, COACH_TRIES);
+    if (this.room) this.room.judge = judge; // another message may have come and gone meanwhile
   }
 
-  /** Let the coach read ahead while a coached player is deciding, in small steps so that messages still get through. */
+  async askCoach(path, m, tries) {
+    const body = JSON.stringify(coach.ask(this.room, m)), code = this.room.code;
+    for (const ms of tries) {
+      try {
+        const stub = coach.stub(this.env, code); if (!stub) return null;
+        const r = await stub.fetch('https://coach' + path, { method: 'POST', body, signal: AbortSignal.timeout(ms) });
+        if (r.ok) return await r.json();
+      } catch (e) { console.warn('coach', path, String(e)); }
+    }
+    return null;
+  }
+
+  /** Let the coach read ahead while a coached player is deciding. */
   ponder() {
-    if (!judge || !this.room || !this.room.coachWanted() || !this.room.conns.size) return;
-    const at = () => this.room && `${this.room.gameNo}:${this.room.game.moveNumber}:${this.room.coachWanted()}`, key = at();
+    if (!coach || !this.room || !this.room.coachWanted() || !this.room.conns.size) return;
+    const key = this.position();
     if (this.pondering === key) return;
     this.pondering = key;
-    this.ctx.waitUntil((async () => {
-      if (!(await this.coachReady())) return;
-      const j = this.room.judge;
-      for (let i = 0; i < 20 && at() === key; i++) { // a limit, in case other rooms keep borrowing the judge
-        if (j.think(this.room)) return;
-        await new Promise((r) => setTimeout(r, 1));
-      }
-    })().catch((e) => console.error('coach', e)));
+    this.ctx.waitUntil(this.askCoach('/think', undefined, [10000]));
   }
 
   async webSocketClose(ws, code) {

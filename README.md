@@ -27,6 +27,7 @@ and `/go/*` to it — the rest of the site (Pages) is untouched.
 npm install
 npm run cf:dev        # local Worker at http://localhost:8787/go/
 npx wrangler login    # or set CLOUDFLARE_API_TOKEN (the "Edit Cloudflare Workers" template works)
+npm run coach:deploy  # the coach, a Worker of its own (coach/README.md); needed before the first cf:deploy
 npm run cf:deploy
 ```
 

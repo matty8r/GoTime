@@ -4,11 +4,11 @@
   "main": "worker/index.js",
   "compatibility_date": "2025-09-01",
 
-  // Everything is embedded in the script: the UI (worker/bundle.cjs -> assets.generated.js) and the coach's network.
-  "rules": [{ "type": "Data", "globs": ["**/*.bin"], "fallthrough": true }],
+  // The UI is embedded in the script (worker/bundle.cjs -> assets.generated.js).
 
   // One Durable Object per game room (SQLite-backed, so it works on the free plan).
-  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GoRoom" }, { "name": "CLIENTS", "class_name": "GoClient" }] },
+  "durable_objects": { "bindings": [{ "name": "ROOMS", "class_name": "GoRoom" }, { "name": "CLIENTS", "class_name": "GoClient" },
+    { "name": "COACH", "class_name": "GoCoach", "script_name": "gotime-coach" }] }, // the coach is its own Worker: coach/wrangler.jsonc
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["GoRoom"] },
     { "tag": "v2", "new_sqlite_classes": ["GoClient"] }

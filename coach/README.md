@@ -14,8 +14,10 @@ points it gives up. `lib/room.js` decides whether that is worth a warning (level
     git clone https://github.com/lightvector/KataGo ~/katago && coach/build.sh ~/katago
     python3 coach/export.py g170e-b10c128-s1141046784-d204142634.bin.gz coach/net/b10.bin half
 
-On Cloudflare the network is bundled into the Worker (the `rules` in `wrangler.jsonc`), and the engine runs
-inside the game's own Durable Object. It reads ahead while a coached player is deciding, so the verdict is quick.
+On Cloudflare the coach is a Worker of its own, `gotime-coach` (`worker.js`, `wrangler.jsonc`, `npm run coach:deploy`), which the
+game's Worker asks through its `COACH` binding. Cloudflare may kill a script that computes this hard, and this way that never
+drops a player's connection: the game asks again, and if there's still no answer plays on unjudged. The coach reads ahead while
+a coached player is deciding, so the verdict is quick.
 
 ## How it was checked
 
