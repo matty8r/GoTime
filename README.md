@@ -66,7 +66,8 @@ shared/go.js     rules engine (UMD: Node + browser)
 lib/room.js      room/seat/chat/phase logic, transport-agnostic
 server.js        Node host: static files + WebSocket (/ws) for local play
 worker/index.js  Cloudflare host: Worker + GoRoom Durable Object
-wrangler.jsonc   Cloudflare config (routes, assets, Durable Object)
+wrangler.jsonc   Cloudflare config (routes, bundling, Durable Objects)
+coach/           The coach: a small KataGo network and the engine that runs it (see coach/README.md)
 public/          the iPhone UI
 test/            node:test suites
 ```

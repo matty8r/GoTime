@@ -22,3 +22,16 @@ inside the game's own Durable Object. It reads ahead while a coached player is d
 * **Same answers as KataGo.** On 36 positions (12 each on 9×9, 13×13 and 19×19) one look at the position gives the same
   win rate, score, move probabilities and ownership as KataGo v1.16.4, to within 0.0001 at full precision. Half precision
   moves the score by at most 0.05 points. (8-bit weights moved it by up to 2, so they aren't used.)
+
+* **Same judgement as a much stronger network.** On held-out positions, KataGo's 20-block network (160, 100 and 60 visits on 9×9,
+  13×13 and 19×19) judged a played move, and the coach judged the same one. "Caught" is how many of the moves that are truly that
+  bad the coach also puts at that level; "wrongly" is how often it would object to the big network's own best move.
+
+  | Level (points lost) | 9×9 (92): agrees, caught, wrongly | 13×13 (40) | 19×19 (60) |
+  | --- | --- | --- | --- |
+  | Any mistake (1.5) | 92%, 45/49, 4% | 88%, 21/24, 3% | 88%, 32/38, 5% |
+  | Slightly bad (3) | 82%, 25/38, 2% | 90%, 16/19, 3% | 87%, 25/30, 2% |
+  | Bad (6) | 89%, 18/24, 1% | 85%, 11/15, 3% | 85%, 14/19, 2% |
+  | Very bad (12) | 95%, 10/12, 0% | 88%, 2/5, 0% | 92%, 4/7, 0% |
+
+  It errs towards staying quiet, and tends to underrate the largest blunders.
