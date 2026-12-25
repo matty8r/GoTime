@@ -135,6 +135,23 @@ A game created with `vs` has a seat whose `players[n].bot` is `true`. It moves a
 chats, proposes dead stones when scoring starts, accepts once you do, and accepts rematches. A client needs
 no special handling beyond not offering an invite link for such a game.
 
+## Two players on one phone
+
+`POST api/new` with `local: { name: "Bea" }` (instead of `vs`) seats a second person who plays on the
+creator's phone. The first client to join gets the other seat and acts for both.
+
+- `state.local` is `{ host: 1|2 }`, the colour whose side of the table the phone is on; absent in other games.
+  `/api/games` summaries carry `local: true`. A client that joins later only watches.
+- `state.you` is the colour that acts now, so while playing it **changes every turn**. Use `local.host` for
+  anything that belongs to a seat, such as which player is drawn at the bottom.
+- One `accept` or `rematch` counts for both. `resign` resigns for whoever's turn it is, so name them when asking.
+- Add `n: state.moveNumber` to anything that plays a turn. If it's stale the server ignores the message and
+  sends `state` again, so a double tap can't play the other person's turn.
+- `coach` with `both: true` sets both players' level; without it, the level of whoever's turn it is.
+- There are no pushes, reminders, nudges or friends from these games, and the web app hides the chat.
+- The web app's "Face to face" option turns the whole screen 180° when the player across from the host is to
+  play. It's a setting on the phone; the server doesn't know about it.
+
 ## Push notifications
 
 The server pushes "your move", chat, "passed", "resigned", score and game-over events, but only to a player who

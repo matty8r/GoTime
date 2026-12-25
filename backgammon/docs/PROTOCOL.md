@@ -29,6 +29,12 @@ Draw the board with yourself at the bottom, 1 at the bottom right, 12 bottom lef
 `plays(board, p, dice)` (every legal play), `nextSteps(board, p, dice, stepsSoFar)` (what can be tapped next),
 `notation(boardBefore, p, play)`. `test/bg.test.js` is a good conformance suite for a port.
 
+## Two players on one phone
+
+`local: { name }` in `POST api/new`, exactly as in GoTime's protocol ("Two players on one phone"). `host` is
+always 1. The board keeps the host's side at the bottom; the numbers printed on it, the taps and the moves are
+in the numbering of `you`, whoever is to play. A cube decision belongs to the player who has to answer.
+
 ## Client → server
 
 | `t` | Fields | Meaning |

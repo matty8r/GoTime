@@ -126,7 +126,8 @@ function showScreen(which) {
 function lobbyErr(t) { const e = $('#lobbyErr'); e.textContent = t || ''; e.hidden = !t; }
 
 let pickedSize = Number(store.get('gt.size', '19'));
-let mode = store.get('gt.mode', 'friend') === 'computer' ? 'computer' : 'friend';
+let mode = store.get('gt.mode', 'friend'); if (!['friend', 'computer', 'local'].includes(mode)) mode = 'friend';
+let face = store.get('gt.face', '0') === '1'; // two people on one phone, sitting across from each other
 const botPick = { level: store.get('gt.bl', 'basic'), color: Number(store.get('gt.bc', '1')) };
 const effSize = () => (mode === 'computer' && pickedSize === 19 ? 13 : pickedSize); // computers play 9×9 and 13×13
 function paintNew() {
@@ -137,9 +138,10 @@ function paintNew() {
   });
   document.querySelectorAll('#botLevel button').forEach((b) => b.classList.toggle('on', b.dataset.level === botPick.level));
   document.querySelectorAll('#botColor button').forEach((b) => b.classList.toggle('on', Number(b.dataset.color) === botPick.color));
-  $('#botOpts').hidden = mode !== 'computer';
+  $('#botOpts').hidden = mode !== 'computer'; $('#localOpts').hidden = mode !== 'local';
+  document.querySelectorAll('#faceSeg button').forEach((b) => b.classList.toggle('on', (b.dataset.face === '1') === face));
   $('#sizeSeg').classList.toggle('two', mode === 'computer');
-  $('#createBtn').textContent = mode === 'computer' ? 'Start playing' : 'Create game & invite';
+  $('#createBtn').textContent = mode !== 'friend' ? 'Start playing' : 'Create game & invite';
 }
 paintNew();
 $('#modeSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; mode = b.dataset.mode; store.set('gt.mode', mode); paintNew(); haptic(); });
@@ -153,6 +155,11 @@ $('#botOpts').addEventListener('click', (e) => {
   if (b.dataset.color) { botPick.color = Number(b.dataset.color); store.set('gt.bc', botPick.color); }
   paintNew(); haptic();
 });
+$('#faceSeg').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) { setFace(b.dataset.face === '1'); paintNew(); haptic(); } });
+function setFace(on) { face = on; store.set('gt.face', on ? '1' : '0'); }
+const name2El = $('#name2'); name2El.value = store.get('gt.name2', '');
+name2El.addEventListener('keydown', (e) => { if (e.key === 'Enter') name2El.blur(); });
+const secondPlayer = () => { const n = name2El.value.trim().slice(0, 16); store.set('gt.name2', n); return { local: { name: n || 'Player 2' } }; };
 const nameEl = $('#name'), codeEl = $('#code');
 nameEl.value = myName;
 function needName() {
@@ -164,7 +171,7 @@ $('#createBtn').addEventListener('click', async () => {
   if (!needName()) return;
   const btn = $('#createBtn'); btn.disabled = true;
   try {
-    const r = await fetch('api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mode === 'computer' ? { size: effSize(), vs: { level: botPick.level, color: botPick.color } } : { size: pickedSize }) });
+    const r = await fetch('api/new', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(mode === 'local' ? { size: pickedSize, ...secondPlayer() } : mode === 'computer' ? { size: effSize(), vs: { level: botPick.level, color: botPick.color } } : { size: pickedSize }) });
     if (!r.ok) throw new Error('bad status');
     enterRoom((await r.json()).room);
   } catch { lobbyErr('Couldn’t reach the game server. Check your connection and try again.'); }
@@ -193,9 +200,10 @@ function upsertGame(sum) {
 }
 function forgetGame(room) { games = games.filter((g) => g.room !== room); saveGames(); renderGames(); }
 function rememberGame(s) {
-  const opp = s.you ? s.players[Go.opp(s.you)] : null;
+  const you = s.local ? s.local.host : s.you, opp = you ? s.players[Go.opp(you)] : null;
   upsertGame({
-    room: s.room, size: s.size, phase: s.phase, you: s.you, turn: s.turn, moveNumber: s.moveNumber,
+    local: !!s.local, players: { 1: s.players[1] && s.players[1].name, 2: s.players[2] && s.players[2].name },
+    room: s.room, size: s.size, phase: s.phase, you, turn: s.turn, moveNumber: s.moveNumber,
     opponent: opp ? opp.name : null, winner: s.result ? s.result.winner : 0, touched: Date.now(),
   });
 }
@@ -206,6 +214,7 @@ function ago(ts) {
   return Math.round(h / 24) + 'd ago';
 }
 function gameStatus(g) {
+  if (g.local && g.players) return g.phase === 'done' ? [`${g.players[g.winner]} won`, ''] : g.phase === 'scoring' ? ['Scoring', 'go'] : [`${g.players[g.turn]}’s turn`, 'go'];
   if (g.phase === 'waiting') return ['Waiting', ''];
   if (!g.you) return [g.phase === 'done' ? 'Finished' : 'Watching', ''];
   if (g.phase === 'done') return g.winner === g.you ? ['You won', 'win'] : ['You lost', 'lose'];
@@ -225,7 +234,7 @@ function renderGames() {
     const t = document.createElement('span'); t.className = 'gt';
     t.textContent = g.opponent ? 'vs ' + g.opponent : g.you ? 'Waiting for a friend' : (g.players && (g.players[1] || g.players[2])) || 'Game ' + g.room;
     const sub = document.createElement('span'); sub.className = 'gs';
-    sub.textContent = `${g.size}×${g.size} · ${g.moveNumber === 1 ? "1 move" : (g.moveNumber || 0) + " moves"} · ${ago(g.touched || Date.now())}`;
+    sub.textContent = `${g.size}×${g.size} · ${g.moveNumber === 1 ? "1 move" : (g.moveNumber || 0) + " moves"}${g.local ? ' · same phone' : ''} · ${ago(g.touched || Date.now())}`;
     info.append(t, sub);
     info.addEventListener('click', () => { haptic(6); if (!myName) { lobbyErr('Enter your name first.'); nameEl.focus(); return; } enterRoom(g.room); });
     const pill = document.createElement('span'); pill.className = 'pill ' + kind; pill.textContent = label;
@@ -277,7 +286,11 @@ const coachSent = new Set();
 const coached = () => !!me() && (S.players[me()].coach || 'off') !== 'off';
 const pts = (n) => { const r = n >= 10 ? Math.round(n) : Math.round(n * 2) / 2; return `${r} point${r === 1 ? '' : 's'}`; };
 const spot = ([x, y]) => (x < 0 ? 'passing' : Go.coord(S.size, x, y));
-const me = () => (S && S.you) || 0;
+const me = () => (S && S.you) || 0; // on a shared phone, whoever's turn it is
+const shared = () => !!(S && S.local);
+const host = () => (shared() ? S.local.host : me() || 1); // whose side of the table the phone is on
+let turnAt = 0;                      // when the turn last changed: on a shared phone, a tap right after it was meant for the turn before
+const tooSoon = () => shared() && performance.now() - turnAt < 600;
 const myTurn = () => S && S.phase === 'play' && me() && S.turn === me();
 
 
@@ -341,10 +354,11 @@ function onState(s) {
   const old = S;
   const fresh = !old || old.room !== s.room;
   S = s; gameLike = null;
+  if (!old || s.turn !== old.turn || s.phase !== old.phase) turnAt = performance.now();
   if (!old || fresh || s.moveNumber !== old.moveNumber || s.phase !== old.phase || s.game !== old.game || !s.you) { pending = false; trying = advice = showing = null; }
   // Bring my usual coach setting to a game I've just sat down at.
   if (s.you && (s.phase === 'play' || s.phase === 'waiting') && s.moveNumber <= 1 && s.game === 1 && s.players[s.you].coach === 'off' && coachPref !== 'off' && !coachSent.has(s.room)) {
-    coachSent.add(s.room); send({ t: 'coach', level: coachPref });
+    coachSent.add(s.room); send({ t: 'coach', level: coachPref, both: !!s.local });
   }
   if (!old || old.room !== s.room || s.phase !== 'done') rvIdx = null;
   intent = { room: s.room };
@@ -415,7 +429,7 @@ document.querySelectorAll('.coach-pick').forEach((el) => {
   });
 });
 paintCoachPick();
-const openCoach = () => { if (S && me()) coachPref = S.players[me()].coach || 'off'; paintCoachPick(); $('#coachSet').hidden = false; };
+const openCoach = () => { if (S && me()) coachPref = S.players[me()].coach || 'off'; paintCoachPick(); const w = $('#coachWho'); w.hidden = !shared(); w.textContent = shared() ? `This sets the coach for ${nameOf(me())}. You can each have your own.` : ''; $('#coachSet').hidden = false; };
 $('#coachChip').addEventListener('click', openCoach);
 /** Send a move (null to pass). With the coach on, the answer may be its warning instead. */
 let submits = 0;
@@ -423,7 +437,7 @@ function submit(p, confirm) {
   if (pending) return;
   const n = ++submits;
   pending = true; trying = p; advice = showing = null; sel = null; selErr = null;
-  send({ ...(p ? { t: 'move', x: p.x, y: p.y } : { t: 'pass' }), confirm: confirm || undefined });
+  send({ ...(p ? { t: 'move', x: p.x, y: p.y } : { t: 'pass' }), confirm: confirm || undefined, n: S.moveNumber });
   ui(); requestDraw();
   setTimeout(() => { if (n === submits && pending) { pending = false; trying = null; send({ t: 'sync' }); ui(); requestDraw(); } }, 8000); // safety net if a reply is lost
 }
@@ -702,7 +716,8 @@ function frame(now) {
 let down = null;
 function canvasPos(e) {
   const r = canvas.getBoundingClientRect();
-  return { x: (e.clientX - r.left) * (side / r.width), y: (e.clientY - r.top) * (side / r.height) };
+  const over = document.body.classList.contains('flip'); // the screen is upside down
+  return { x: (over ? r.right - e.clientX : e.clientX - r.left) * (side / r.width), y: (over ? r.bottom - e.clientY : e.clientY - r.top) * (side / r.height) };
 }
 function snap(px, py) {
   const x = Math.round((px - pad) / cell), y = Math.round((py - pad) / cell);
@@ -794,12 +809,12 @@ function placeSel() {
 function fillPlayer(el, color) {
   const p = S.players[color];
   const chip = $('.chip', el); chip.className = 'chip ' + (p ? 'c' + color : 'c0');
-  $('.pname', el).textContent = p ? p.name + (S.you === color ? ' (you)' : '') : 'Waiting for opponent…';
+  $('.pname', el).textContent = p ? p.name + (S.you === color && !shared() ? ' (you)' : '') : 'Waiting for opponent…';
   const sub = $('.psub', el);
   sub.textContent = '';
   if (p) {
     const d = document.createElement('span'); d.className = 'dot' + (p.online ? '' : ' off'); sub.appendChild(d);
-    sub.appendChild(document.createTextNode(`${NAMES[color]} · ${p.bot ? 'computer' : p.online ? 'online' : 'away'}${!p.bot && p.coach && p.coach !== 'off' ? ` · coach: ${COACH[p.coach].toLowerCase()}` : ''}`));
+    sub.appendChild(document.createTextNode(`${NAMES[color]}${shared() ? '' : ` · ${p.bot ? 'computer' : p.online ? 'online' : 'away'}`}${!p.bot && p.coach && p.coach !== 'off' ? ` · coach: ${COACH[p.coach].toLowerCase()}` : ''}`));
   } else sub.textContent = NAMES[color];
   $('.capn', el).textContent = viewState().captures[color];
   el.classList.toggle('turn', S.phase === 'play' && S.turn === color);
@@ -807,12 +822,16 @@ function fillPlayer(el, color) {
 
 function ui() {
   if (!S) return;
-  const m = me() || 1, o = Go.opp(m);
+  const m = host(), o = Go.opp(m);
   fillPlayer($('#pTop'), o); fillPlayer($('#pBot'), m);
+  gameEl.classList.toggle('local', shared()); document.body.classList.toggle('flip', shared() && face && S.phase === 'play' && me() !== host());
+  $('#menu [data-act=face]').hidden = !shared(); $('#menu [data-act=face]').textContent = 'Face to face: ' + (face ? 'on' : 'off');
+  $('#menu [data-act=invite]').hidden = $('#menu [data-act=notif]').hidden = shared();
   $('#roomTag').textContent = S.room + (S.watchers ? ` · ${S.watchers} watching` : '');
 
   const st = $('#status'), L = $('#leftBtn'), M = $('#mainBtn');
   const nm = (c) => nameOf(c);
+  const yours = shared() ? `<b>${nm(me())}</b> to play` : 'Your move';
   let status = '', leftTxt = 'Pass', leftOn = false, mainTxt = 'Place stone', mainOn = false;
 
   if (S.phase === 'waiting') {
@@ -827,8 +846,8 @@ function ui() {
       else if (showing && sel && sel.x === showing[0] && sel.y === showing[1]) status = `The coach suggests <b>${spot(showing)}</b>`;
       else if (selErr) status = `<span style="color:var(--danger)">Not allowed — pick another point</span>`;
       else if (sel) status = `Tap <b>${Go.coord(n, sel.x, sel.y)}</b> again or press Place`;
-      else status = `Your move <small>· ${last || 'tap the board to aim'}</small>`;
-      if (!sel && S.ko >= 0) status = `Your move <small>· ko at ${Go.coord(n, S.ko % n, (S.ko / n) | 0)} — can’t retake yet</small>`;
+      else status = `${yours} <small>· ${last || 'tap the board to aim'}</small>`;
+      if (!sel && S.ko >= 0) status = `${yours} <small>· ko at ${Go.coord(n, S.ko % n, (S.ko / n) | 0)} — can’t retake yet</small>`;
     } else status = `${nm(S.turn)} is thinking… <small>${last ? '· ' + last : ''}</small>`;
     leftOn = !!(myTurn() && !pending); mainOn = !!(myTurn() && sel && !selErr && !pending);
     mainTxt = myTurn() ? (sel && !selErr ? `Place ${Go.coord(n, sel.x, sel.y)}` : 'Place stone') : 'Waiting…';
@@ -874,7 +893,7 @@ function resultLine() {
 function fillResult() {
   const r = S.result, won = me() && r.winner === me();
   $('#resChip').className = 'trophy chip c' + r.winner;
-  $('#resTitle').textContent = !me() ? `${nameOf(r.winner)} wins` : won ? 'You win!' : 'You lost.';
+  $('#resTitle').textContent = !me() || shared() ? `${nameOf(r.winner)} wins` : won ? 'You win!' : 'You lost.';
   $('#resBody').textContent = r.reason === 'resign'
     ? `${nameOf(Go.opp(r.winner))} resigned.`
     : `${nameOf(r.winner)} wins by ${r.margin}. Black ${r.black} · White ${r.white} + ${r.komi} komi.`;
@@ -903,19 +922,19 @@ function askConfirm({ title, body, ok, danger }) {
 async function resign() {
   const live = S && me() && (S.phase === 'play' || S.phase === 'scoring');
   if (!live) return;
-  if (await askConfirm({ title: 'Resign this game?', body: `${nameOf(Go.opp(me()))} will win. You can start a rematch afterwards.`, ok: 'Resign', danger: true })) { send({ t: 'resign' }); haptic(12); }
+  if (await askConfirm({ title: shared() ? `${nameOf(me())} resigns?` : 'Resign this game?', body: `${nameOf(Go.opp(me()))} will win. You can start a rematch afterwards.`, ok: 'Resign', danger: true })) { send({ t: 'resign' }); haptic(12); }
 }
 $('#resignLink').addEventListener('click', resign);
 
 /* ───────────────────────── buttons ───────────────────────── */
 $('#leftBtn').addEventListener('click', () => {
-  if (S.phase === 'play') submit(null);
+  if (S.phase === 'play') { if (!tooSoon()) submit(null); }
   else if (S.phase === 'scoring') send({ t: 'resume' });
 });
 // A nudge is a text message you send yourself: it opens Messages with the game link ready to go.
 function canNudge() {
   const o = me() && Go.opp(me()), p = o && S.players[o];
-  if (!p || p.bot || S.bot || p.online) return false; // only worth nudging someone who has stepped away
+  if (!p || p.bot || S.bot || shared() || p.online) return false; // only worth nudging someone who has stepped away
   if (S.phase === 'play') return S.turn === o;
   return S.phase === 'scoring' && S.accepts.includes(me()) && !S.accepts.includes(o);
 }
@@ -948,12 +967,13 @@ menu.addEventListener('click', (e) => {
   switch (b.dataset.act) {
     case 'invite': if (S.bot) toast('You’re playing the computer — no invite needed.', 'info'); else invite(); break;
     case 'coach': openCoach(); break;
+    case 'face': setFace(!face); ui(); requestDraw(); break;
     case 'learn': openLearn(); break;
     case 'notif': notifClick(); break;
     case 'sound': soundOn = !soundOn; store.set('gt.sound', soundOn ? '1' : '0'); clack(); ui(); break;
     case 'resign': resign(); break;
     case 'leave': // back to the lobby; your seat is kept, the game stays in "Your games"
-      intent = null; S = null; closeSocket(); history.replaceState(null, '', location.pathname);
+      intent = null; S = null; document.body.classList.remove('flip'); closeSocket(); history.replaceState(null, '', location.pathname);
       codeEl.value = ''; showScreen('lobby');
       break;
   }

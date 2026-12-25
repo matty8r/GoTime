@@ -40,7 +40,8 @@
       <div class="card-title">New game</div>
       <div class="seg" id="modeSeg" role="radiogroup" aria-label="Opponent type">
         <button data-mode="friend" type="button" class="on">A friend<small>send a link</small></button>
-        <button data-mode="computer" type="button">The computer<small>play now</small></button>
+        <button data-mode="computer" type="button">Computer<small>play now</small></button>
+        <button data-mode="local" type="button">Same phone<small>two players</small></button>
       </div>
 
       <div class="seg-label">Board</div>
@@ -48,6 +49,16 @@
         <button data-size="9" type="button">9×9<small>quick</small></button>
         <button data-size="13" type="button">13×13<small>medium</small></button>
         <button data-size="19" type="button" class="on">19×19<small>classic</small></button>
+      </div>
+
+      <div id="localOpts" hidden>
+        <label class="field"><span>Second player’s name</span>
+          <input id="name2" type="text" maxlength="16" placeholder="Player 2" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label>
+        <div class="seg-label">Where you’re sitting</div>
+        <div class="seg" id="faceSeg" role="radiogroup" aria-label="Where you’re sitting">
+          <button data-face="0" type="button" class="on">Side by side<small>or pass the phone</small></button>
+          <button data-face="1" type="button">Face to face<small>the screen turns round</small></button>
+        </div>
       </div>
 
       <div id="botOpts" hidden>
@@ -135,6 +146,7 @@
 
     <div id="menu" hidden>
       <button data-act="invite" type="button">Invite a friend</button>
+      <button data-act="face" type="button">Face to face: off</button>
       <button data-act="notif" type="button">Alerts…</button>
       <button data-act="coach" type="button">Coach…</button>
       <button data-act="learn" type="button">How to play</button>
@@ -252,6 +264,8 @@
       <h3>8 · Playing on your phone</h3>
       <p>Touch the board to aim — a ghost stone floats just above your finger. Slide to adjust, lift, then tap it again (or press <b>Place</b>). A red ✕ means the move isn’t legal. <b>New? Try a 9×9 board</b> — games are quick.</p>
 
+      <p><b>Two of you, one phone?</b> Choose <b>Same phone</b> when you start a game. Take turns with the phone, or lay it between you and pick <b>Face to face</b>: the screen turns round for whoever’s move it is.</p>
+
       <h3>9 · The coach</h3>
       <p>Tap <b>Coach</b> under the board to choose when it speaks up, from any mistake to only very bad moves. After the game, <b>Review</b> shows what the coach made of your moves.</p>
 
@@ -297,6 +311,7 @@
     <div class="learn-head"><b>Coach</b><button class="x" data-close type="button" aria-label="Close">✕</button></div>
     <div class="learn-body">
       <p>After you play a move, and before it counts, the coach compares it with the best move it can find. If you gave up too much, it tells you and lets you take it back.</p>
+      <p id="coachWho" hidden></p>
       <div class="coach-pick" role="radiogroup" aria-label="Warn me about"></div>
       <p class="fine">It measures points on the final score. It’s a strong player but reads quickly, so treat close calls as an opinion. Only you see your warnings while you play. Your opponent can see which level you’re on.</p>
       <p class="fine">The coach’s judgement comes from <a href="https://github.com/lightvector/KataGo" target="_blank" rel="noopener">KataGo</a>, © David J Wu and contributors.</p>

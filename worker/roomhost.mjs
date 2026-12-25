@@ -134,7 +134,7 @@ export const roomHost = ({ load, create, coach }) => class {
     let v = null;
     room.judge = { verdict: (r, move) => (move === m && this.position() === at ? v : null) };
     const known = room.verdict && room.verdict.key === `${room.game.moveNumber}:${m}`;
-    if (known || !room.coachWanted() || room.colorOf(conn.id) !== room.game.turn || !Number.isInteger(m) || m < 0 || m > n * n || (m < n * n && room.game.board[m])) return;
+    if (known || !room.coachWanted() || room.actsFor(conn.id) !== room.game.turn || !Number.isInteger(m) || m < 0 || m > n * n || (m < n * n && room.game.board[m])) return;
     const judge = room.judge;
     v = await this.askCoach('/verdict', m, COACH_TRIES);
     if (this.room) this.room.judge = judge; // another message may have come and gone meanwhile

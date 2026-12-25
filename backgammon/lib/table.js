@@ -102,7 +102,7 @@ class Table extends Room {
       room: this.code, phase: this.phase, you, turn: this.phase === 'waiting' ? 0 : g.turn, stage: g.stage, moveNumber: g.moveNumber,
       opponent: you ? nm(3 - you) : null, target: this.rules.target, players: { 1: nm(1), 2: nm(2) }, score: this.score,
       winner: this.result ? this.result.winner : 0, points: this.result ? this.result.points : 0,
-      touched: this.touched, vsBot: this.bot ? this.bot.level : null,
+      touched: this.touched, vsBot: this.bot ? this.bot.level : null, local: this.local || undefined,
     };
   }
 
@@ -113,10 +113,10 @@ class Table extends Room {
       return { name: s.name, online: this.isOnline(s.id), bot: this.isBotId(s.id) || undefined, coach: this.coach[c] };
     };
     return {
-      t: 'state', room: this.code, phase: this.phase, game: this.gameNo, you: this.colorOf(forId),
+      t: 'state', room: this.code, phase: this.phase, game: this.gameNo, you: this.actsFor(forId), local: this.local ? { host: 1 } : undefined,
       board: g.board, pips: { 1: BG.pips(g.board[1]), 2: BG.pips(g.board[2]) },
       turn: waiting ? 0 : g.turn, stage: waiting ? null : g.stage, dice: waiting ? null : g.dice, opening: waiting ? null : g.opening,
-      cube: g.cube, target: this.rules.target, noDouble: this.cubeRefusal(this.colorOf(forId)),
+      cube: g.cube, target: this.rules.target, noDouble: this.cubeRefusal(this.actsFor(forId)),
       moveNumber: g.moveNumber, last: g.last, score: this.score, result: this.result, rematch: [...this.rematch],
       players: { 1: seat(1), 2: seat(2) }, watchers: [...this.conns].filter((c) => !this.colorOf(c.id)).length,
       moves: this.phase === 'done' ? this.moves : undefined, cubes: this.phase === 'done' ? this.cubes : undefined,
@@ -222,12 +222,14 @@ class Table extends Room {
   _handle(conn, msg) {
     if (FROM_ROOM.has(msg.t)) return super._handle(conn, msg);
     this.touched = Date.now();
-    const color = this.colorOf(conn.id), g = this.game;
+    if (this.stale(conn, msg)) return;
+    const color = this.actsFor(conn.id), g = this.game;
     if (!color) return this.illegal(conn, 'spectator', 'You’re watching. Only the two players can do that.');
     const nm = this.name(color), other = 3 - color;
 
     switch (msg.t) {
       case 'coach': {
+        if (this.coachBoth(msg, COACH_NAME)) return;
         if (!Object.hasOwn(COACH_NAME, msg.level) || msg.level === this.coach[color]) return;
         this.coach[color] = msg.level;
         this.system(msg.level === 'off' ? `${nm} turned the coach off.` : `${nm} set the coach to warn about ${COACH_NAME[msg.level]}.`);
@@ -311,6 +313,7 @@ class Table extends Room {
       case 'rematch': {
         if (this.phase !== 'done') return;
         this.rematch.add(color);
+        if (this.local) this.rematch.add(other);
         if (this.rematch.size < 2) this.tell(other, { title: `${nm} wants a rematch`, body: 'Tap to accept.' });
         else { this.gameNo += 1; this.reset(); }
         return this.broadcast();

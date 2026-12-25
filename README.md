@@ -37,6 +37,7 @@ The app uses relative URLs, so it also runs at `/` under plain `npm start`.
 
 - **Rooms** – new game (9×9 / 13×13 / 19×19) → share the code or link. Rejoin after a reload or
   dropped connection; extra people can spectate and chat.
+- **Two players on one phone** – side by side, or face to face with the screen turning round each move.
 - **Rules, enforced** (`shared/go.js`, the same file runs on server and phone):
   captures, **no suicide**, **ko** (positional superko — nothing may recreate an earlier board),
   turn order. Illegal points are flagged *as you aim*, with a plain-English reason, a red ✕ on the

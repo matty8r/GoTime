@@ -5,7 +5,7 @@
  */
 import { Table, makeCode, BOTS, TARGETS } from '../lib/table.js';
 import ASSETS from './assets.generated.js';
-import { json, readJson, peopleApi, GoClient, CODE_RE } from '../../worker/people.mjs';
+import { json, readJson, peopleApi, GoClient, CODE_RE, localName } from '../../worker/people.mjs';
 import { roomHost } from '../../worker/roomhost.mjs';
 
 export { GoClient };
@@ -44,7 +44,7 @@ export default {
     if (sub === '/api/new') {
       if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
       const b = (await readJson(req)) || {}, level = b.vs && Object.hasOwn(BOTS, b.vs.level) ? b.vs.level : '';
-      const room = await newTable(env, rulesQuery(b) + (level ? `&vs=${level}&as=${b.vs.color === 2 ? 2 : 1}` : ''));
+      const room = await newTable(env, rulesQuery(b) + (level ? `&vs=${level}&as=${b.vs.color === 2 ? 2 : 1}` : `&local=${localName(b)}`));
       return room ? json({ room }) : json({ error: 'Could not allocate a game code, try again.' }, 503);
     }
     const people = await peopleApi(sub, req, env, GAME);
@@ -62,6 +62,7 @@ export class BgTable extends roomHost({
   create: (q) => {
     const t = new Table(q.get('code'), { cube: q.get('cube') === '1', target: Number(q.get('to')) });
     if (q.get('vs')) t.addBot(q.get('vs'), Number(q.get('as')) === 2 ? 2 : 1);
+    else if (q.get('local')) t.addLocal(q.get('local'));
     return t;
   },
 }) {}

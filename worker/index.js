@@ -12,7 +12,7 @@
  */
 import { Room, makeCode } from '../lib/room.js';
 import ASSETS from './assets.generated.js';
-import { json, peopleApi, GoClient, CODE_RE } from './people.mjs';
+import { json, peopleApi, GoClient, CODE_RE, localName } from './people.mjs';
 import { roomHost } from './roomhost.mjs';
 import { ask } from '../coach/ask.mjs';
 
@@ -64,9 +64,9 @@ export default {
 
     if (sub === '/api/new') {
       if (req.method !== 'POST') return new Response('Method not allowed', { status: 405 });
-      let size = 19, vs = '', as = 1;
-      try { const b = await req.json(); size = Number(b.size); if (b.vs && (b.vs.level === 'basic' || b.vs.level === 'medium')) { vs = b.vs.level; as = b.vs.color === 2 ? 2 : 1; } } catch {}
-      const room = await newRoom(env, `size=${size}&vs=${vs}&as=${as}`);
+      let size = 19, vs = '', as = 1, local = '';
+      try { const b = await req.json(); size = Number(b.size); if (b.vs && (b.vs.level === 'basic' || b.vs.level === 'medium')) { vs = b.vs.level; as = b.vs.color === 2 ? 2 : 1; } else local = localName(b); } catch {}
+      const room = await newRoom(env, `size=${size}&vs=${vs}&as=${as}&local=${local}`);
       if (room) return json({ room });
       return json({ error: 'Could not allocate a game code, try again.' }, 503);
     }
@@ -90,6 +90,7 @@ export class GoRoom extends roomHost({
   create: (q) => {
     const room = new Room(q.get('code'), Number(q.get('size')));
     if (q.get('vs')) room.addBot(q.get('vs'), Number(q.get('as')) === 2 ? 2 : 1);
+    else if (q.get('local')) room.addLocal(q.get('local'));
     return room;
   },
 }) {}

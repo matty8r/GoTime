@@ -273,3 +273,13 @@ input[type=text]:focus { border-color: rgba(232,180,90,.7); }
 #rvMiss { display: block; margin: 0 auto; }
 #resStats { color: var(--muted); font-size: 14px; margin: -6px 0 14px; }
 .fine a { color: var(--accent); }
+
+/* two people on one phone */
+#modeSeg { grid-template-columns: repeat(3, 1fr); }
+#modeSeg button { padding-left: 2px; padding-right: 2px; font-size: 15px; white-space: nowrap; }
+#localOpts { display: flex; flex-direction: column; gap: 14px; }
+#faceSeg { grid-template-columns: repeat(2, 1fr); }
+.local #strip, .local #chatBtn { display: none; }
+.local #actions { grid-template-columns: 1fr 1.7fr 56px; }
+/* Sitting across from each other: everything turns round to face whoever's turn it is. */
+body.flip { transform: rotate(180deg); --sat: env(safe-area-inset-bottom, 0px); --sab: env(safe-area-inset-top, 0px); }

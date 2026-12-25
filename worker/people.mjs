@@ -15,6 +15,8 @@ export const clientFor = (env, name) => env.CLIENTS.get(env.CLIENTS.idFromName(n
 export const validId = (id) => typeof id === 'string' && id.length >= 8 && id.length <= 64;
 const XFER_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 const normCode = (c) => String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+/** The second player's name for two people on one phone, from a new-game request's { local: { name } }; '' if it isn't one. */
+export const localName = (b) => (b && b.local ? encodeURIComponent([...String(b.local.name || '')].slice(0, 40).join('').toWellFormed() || 'Player 2') : '');
 export const readJson = async (req) => { try { return await req.json(); } catch { return {}; } };
 
 export const askClient = async (env, id, path, body = {}) =>

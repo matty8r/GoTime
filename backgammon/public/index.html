@@ -41,7 +41,18 @@
       <div class="card-title">New game</div>
       <div class="seg" id="modeSeg" role="radiogroup" aria-label="Opponent type">
         <button data-mode="friend" type="button" class="on">A friend<small>send a link</small></button>
-        <button data-mode="computer" type="button">The computer<small>play now</small></button>
+        <button data-mode="computer" type="button">Computer<small>play now</small></button>
+        <button data-mode="local" type="button">Same phone<small>two players</small></button>
+      </div>
+
+      <div id="localOpts" hidden>
+        <label class="field"><span>Second player’s name</span>
+          <input id="name2" type="text" maxlength="16" placeholder="Player 2" autocomplete="off" autocapitalize="words" enterkeyhint="done"></label>
+        <div class="seg-label">Where you’re sitting</div>
+        <div class="seg" id="faceSeg" role="radiogroup" aria-label="Where you’re sitting">
+          <button data-face="0" type="button" class="on">Side by side<small>or pass the phone</small></button>
+          <button data-face="1" type="button">Face to face<small>the screen turns round</small></button>
+        </div>
       </div>
 
       <div id="botOpts" hidden>
@@ -132,6 +143,7 @@
 
     <div id="menu" hidden>
       <button data-act="invite" type="button">Invite a friend</button>
+      <button data-act="face" type="button">Face to face: off</button>
       <button data-act="notif" type="button">Alerts…</button>
       <button data-act="coach" type="button">Coach…</button>
       <button data-act="learn" type="button">How to play</button>
@@ -184,6 +196,7 @@
     <div class="learn-head"><b>Coach</b><button class="x" data-close type="button" aria-label="Close">✕</button></div>
     <div class="learn-body">
       <p>After you make a move, and before it counts, the coach compares it with the best move for that roll. If you gave up too much, it tells you and lets you take it back.</p>
+      <p id="coachWho" hidden></p>
       <div class="coach-pick" role="radiogroup" aria-label="Warn me about"></div>
       <p class="fine">Points are averages over many games: giving up 0.10 costs about one point every ten games. Your opponent can see your setting, and each of you picks your own.</p>
     </div>
@@ -256,6 +269,7 @@
       <ul>
         <li><b>A friend:</b> make a game and send them the link, or read them the four-letter code. They don’t need an account.</li>
         <li><b>The computer:</b> <b>Pip</b> is friendly and makes mistakes. <b>Ace</b> rarely slips.</li>
+        <li><b>Same phone:</b> two of you take turns on one phone. Lay it between you and pick <b>Face to face</b>, and the screen turns round for whoever’s move it is. The second player starts at the top and travels the opposite way.</li>
         <li><b>Play to:</b> keep a running score with no limit, or play a match to 3, 5 or 7 points.</li>
       </ul>
 

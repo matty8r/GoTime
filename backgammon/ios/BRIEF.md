@@ -46,6 +46,15 @@ Everything is in `docs/PROTOCOL.md` (`double`, `take`, `drop`, `cube`, `noDouble
   button "Take it at 2".
 - The coach's card for cube decisions: "Let me think", "Double anyway", "Roll instead".
 
+## Two players on one phone
+
+- New game has three choices: A friend, Computer, Same phone. The last asks for the second player's name and
+  "Side by side" or "Face to face", all remembered. See the protocol for the server's side of it.
+- Say names, never "you" ("Bea to roll", "Bea wins"). No chat, nudge, invite or alerts in these games.
+- Side by side: the board stays put and its numbers change to the mover's. Face to face: the whole screen,
+  cards and dialogs included, turns 180° for the player at the top. The menu can switch between them mid-game.
+- Ignore Roll, Take and Pass for 0.6 s after the turn changes, so a second tap doesn't play the other's turn.
+
 ## How to play
 
 Copy the text and pictures of the web guide (`#learn` in `public/index.html`, `FIGS` in `public/app.js`): "The game", then "Using the
