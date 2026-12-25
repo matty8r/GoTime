@@ -48,10 +48,8 @@ body { position: fixed; inset: 0; background: radial-gradient(120% 80% at 50% -1
 #lobby > .lobby-hero { margin-top: auto; }
 #lobby > .fine { margin-bottom: auto; }
 .lobby-hero { text-align: center; }
-.logo { width: 76px; height: 76px; margin: 0 auto 8px; position: relative; }
-.logo i { position: absolute; width: 46px; height: 46px; border-radius: 50%; }
-.logo .b { left: 0; top: 4px; background: radial-gradient(circle at 32% 28%, #8a5836, #4b2a16 60%, #241107); box-shadow: 0 8px 14px rgba(0,0,0,.55); }
-.logo .w { right: 0; bottom: 4px; background: radial-gradient(circle at 32% 28%, #fffaf0, #eadfc8 60%, #bfae8c); box-shadow: 0 8px 14px rgba(0,0,0,.55); }
+.logo { display: block; width: 118px; height: 110px; margin: 0 auto 6px; overflow: visible; filter: drop-shadow(0 10px 14px rgba(0,0,0,.45)); }
+.logo .pc { filter: drop-shadow(0 3px 3px rgba(20,8,0,.55)); }
 h1 { margin: 0; font-size: 34px; letter-spacing: -.02em; }
 .tag { margin: 2px 0 0; color: var(--muted); }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 24px; padding: 18px; display: flex; flex-direction: column; gap: 14px; backdrop-filter: blur(6px); }

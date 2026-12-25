@@ -21,7 +21,20 @@
   <!-- ───────── Lobby ───────── -->
   <section id="lobby" class="screen">
     <div class="lobby-hero">
-      <div class="logo" aria-hidden="true"><i class="b"></i><i class="w"></i></div>
+      <svg class="logo" viewBox="0 0 128 120" aria-hidden="true">
+        <defs>
+          <radialGradient id="lgB" cx=".34" cy=".3" r=".75"><stop offset="0" stop-color="#9a6540"/><stop offset=".6" stop-color="#4f2d18"/><stop offset="1" stop-color="#231006"/></radialGradient>
+          <radialGradient id="lgW" cx=".34" cy=".3" r=".75"><stop offset="0" stop-color="#fffaf0"/><stop offset=".6" stop-color="#eadfc8"/><stop offset="1" stop-color="#b8a682"/></radialGradient>
+          <linearGradient id="lgT" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8a5430"/><stop offset="1" stop-color="#5a3219"/></linearGradient>
+          <clipPath id="lgC"><rect x="18" y="12" width="88" height="88" rx="16"/></clipPath>
+        </defs>
+        <rect x="12" y="10" width="100" height="100" rx="22" fill="#371c0c"/>
+        <rect x="12" y="6" width="100" height="100" rx="22" fill="url(#lgT)"/>
+        <g clip-path="url(#lgC)"><rect x="18" y="12" width="88" height="88" fill="#22463c"/>
+          <path d="M18 12H40L29 66ZM62 12H84L73 66Z" fill="#a34a30"/><path d="M40 12H62L51 66ZM84 12H106L95 66Z" fill="#d9b98a"/></g>
+        <g class="pc"><circle cx="56" cy="68" r="24" fill="url(#lgB)"/><circle cx="56" cy="68" r="16" fill="none" stroke="#ffcd96" stroke-opacity=".4" stroke-width="1.8"/></g>
+        <g class="pc"><circle cx="92" cy="86" r="24" fill="url(#lgW)"/><circle cx="92" cy="86" r="16" fill="none" stroke="#78623c" stroke-opacity=".5" stroke-width="1.8"/></g>
+      </svg>
       <h1>BackgammonTime</h1>
       <p class="tag">Roll with friends. Talk smack.</p>
       <button id="learnNew" class="btn" type="button" hidden>New here? See how to play</button>
